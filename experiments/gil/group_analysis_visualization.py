@@ -1,6 +1,7 @@
 from pathlib import Path
 import pandas as pd
 import plotly.express as px
+from uncertainty_aware_planner.utils.constants import LAGS
 from uncertainty_aware_planner.utils.plotly_utils import apply_slide_style
 
 BASE_CLUSTER_PATH = (
@@ -24,29 +25,178 @@ UNCERTAINTY_DATA_FIGURE_MAP = {
     "median_piw": "Median Prediction<br>Interval Width",
     "std_piw": "Standard Deviation of<br>Prediction Interval Width",
 }
+UNCERTAINTY_XY_TUPLES = [
+    ("n_picp", "picp"),
+    ("n_picp", "coverage_gap"),
+    ("n_mpiw", "mpiw"),
+    ("n_mpiw", "median_piw"),
+    ("n_mpiw", "std_piw"),
+]
+LAG_MAP = {
+    1: "1 Hour",
+    24: "1 Day",
+    168: "1 Week",
+}
 
-# group_mase_df = pd.read_csv(GROUP_MASE_FILE) # needs to be generated first
+group_mase_df = pd.read_csv(GROUP_MASE_FILE)
 group_uncertainty_df = pd.read_csv(GROUP_UNCERTAINTY_FILE)
-print(group_uncertainty_df.head())
-print(group_uncertainty_df.columns)
+# print(group_mase_df.columns)
+# print(group_uncertainty_df.columns)
 
+# filtration
+group_mase_df = group_mase_df[group_mase_df["partition"] == "overall"].drop(
+    columns="partition"
+)
+group_uncertainty_df = group_uncertainty_df[
+    group_uncertainty_df["partition"] == "overall"
+].drop(columns="partition")
+
+# model type processing
+group_mase_df["model_type"] = group_mase_df["model_type"].astype("category")
+MODEL_TYPE_RENAME_MAP = {
+    k: k.split("_")[0] + " " + k.split("_")[2]
+    for k in group_mase_df["model_type"].cat.categories
+}
+group_mase_df["model_type"] = group_mase_df["model_type"].cat.rename_categories(
+    MODEL_TYPE_RENAME_MAP
+)
+
+group_uncertainty_df["model_type"] = group_uncertainty_df["model_type"].astype(
+    "category"
+)
+MODEL_TYPE_RENAME_MAP = {
+    k: k.split("_")[0] + " " + k.split("_")[2]
+    for k in group_uncertainty_df["model_type"].cat.categories
+}
+group_uncertainty_df["model_type"] = group_uncertainty_df[
+    "model_type"
+].cat.rename_categories(MODEL_TYPE_RENAME_MAP)
+
+# number quantile processing
+group_mase_df["num_quantiles"] = (
+    group_mase_df["num_quantiles"].fillna(1).astype(int).astype("category")
+)
+group_uncertainty_df["num_quantiles"] = (
+    group_uncertainty_df["num_quantiles"].fillna(1).astype(int).astype("category")
+)
+
+# violin plots for uncertainty metrics
 for key, value in UNCERTAINTY_DATA_FIGURE_MAP.items():
-    fig = apply_slide_style(px.violin(
-        group_uncertainty_df,
-        x="model_type",
-        y=key,
-        box=True,
-        points="all",
-        color="num_quantiles",
-        facet_col="partition",
-        labels={
-            key: value,
-            "model_type": "Model Type",
-            "num_quantiles": "Number of<br>Estimated Quantiles",
-        },
-        category_orders={"num_quantiles": [1, 2, 3]},
-        template="seaborn",
-    ))
-    file_name = f"groupwise_{key}_violin_plot.html"
+    fig = apply_slide_style(
+        px.violin(
+            group_uncertainty_df,
+            x="model_type",
+            y=key,
+            box=True,
+            points="all",
+            color="num_quantiles",
+            labels={
+                key: value,
+                "model_type": "Model Type",
+                "num_quantiles": "Number of<br>Estimated Quantiles",
+            },
+            category_orders={"num_quantiles": [1, 2, 3]},
+            template="seaborn",
+        )
+    )
+    file_name = f"groupwise_{key}_violin_plot_overall.html"
+    file_path = FIGURE_DIR / file_name
+    fig.write_html(file_path)
+
+# scatter plots for uncertainty metrics
+for xy_tuple in UNCERTAINTY_XY_TUPLES:
+    x_var, y_var = xy_tuple
+    fig = apply_slide_style(
+        px.scatter(
+            group_uncertainty_df,
+            x=x_var,
+            y=y_var,
+            color="num_quantiles",
+            symbol="model_type",
+            labels={
+                x_var: UNCERTAINTY_DATA_FIGURE_MAP[x_var],
+                y_var: UNCERTAINTY_DATA_FIGURE_MAP[y_var],
+                "model_type": "Model Type",
+                "num_quantiles": "Number of<br>Estimated Quantiles",
+            },
+            category_orders={"num_quantiles": [1, 2, 3]},
+            template="seaborn",
+        )
+    )
+    file_name = f"groupwise_{x_var}_{y_var}_scatterplot_overall.html"
+    file_path = FIGURE_DIR / file_name
+    fig.write_html(file_path)
+
+for lag in LAGS:
+    # filtering down to the appropriate lag value and
+    # creating the suffix
+    current_subdf = group_mase_df[group_mase_df["lag"] == lag]
+    label_suffix = LAG_MAP.get(lag) if not None else ""
+
+    # mase violin plot
+    mase_label = "Mean Absolute<br>Scaled Error<br>" + label_suffix
+    fig = apply_slide_style(
+        px.violin(
+            current_subdf,
+            x="model_type",
+            y="mase",
+            box=True,
+            points="all",
+            color="num_quantiles",
+            labels={
+                "mase": mase_label,
+                "model_type": "Model Type",
+                "num_quantiles": "Number of<br>Estimated Quantiles",
+            },
+            category_orders={"num_quantiles": [1, 2, 3]},
+            template="seaborn",
+        )
+    )
+    file_name = f"groupwise_mase_{lag}hr_violin_plot_overall.html"
+    file_path = FIGURE_DIR / file_name
+    fig.write_html(file_path)
+
+    # sample size for MASE
+    mase_n_label = "Mean Absolute Scaled Error<br>Sample Size, " + label_suffix
+    fig = apply_slide_style(
+        px.violin(
+            current_subdf,
+            x="model_type",
+            y="n",
+            box=True,
+            points="all",
+            color="num_quantiles",
+            labels={
+                "n": mase_n_label,
+                "model_type": "Model Type",
+                "num_quantiles": "Number of<br>Estimated Quantiles",
+            },
+            category_orders={"num_quantiles": [1, 2, 3]},
+            template="seaborn",
+        )
+    )
+    file_name = f"groupwise_mase_n_{lag}hr_violin_plot_overall.html"
+    file_path = FIGURE_DIR / file_name
+    fig.write_html(file_path)
+
+    # scatter plot for association between sample size and MASE
+    fig = apply_slide_style(
+        px.scatter(
+            current_subdf,
+            x="n",
+            y="mase",
+            color="num_quantiles",
+            symbol="model_type",
+            labels={
+                "mase": mase_label,
+                "n": mase_n_label,
+                "model_type": "Model Type",
+                "num_quantiles": "Number of<br>Estimated Quantiles",
+            },
+            category_orders={"num_quantiles": [1, 2, 3]},
+            template="seaborn",
+        )
+    )
+    file_name = f"groupwise_mase_n_{lag}hr_scatterplot_overall.html"
     file_path = FIGURE_DIR / file_name
     fig.write_html(file_path)
