@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import pandas as pd
 import uncertainty_aware_planner.data.helper_functions as help_fun
@@ -7,13 +6,9 @@ import uncertainty_aware_planner.evaluation.error_metrics as em
 import uncertainty_aware_planner.evaluation.uncertainty_metrics as um
 
 # Constants that can be modulated
-INFERENCE_DATA_DIR = Path(
-    "results/imputation/pretrained_model_eval/model_outputs"
-)
+INFERENCE_DATA_DIR = Path("results/imputation/pretrained_model_eval/model_outputs")
 FILE_STEM = "pretrained_model_inference_output"
-OUTPUT_DATA_DIR = Path(
-    "results/imputation/pretrained_model_eval/summaries/"
-)
+OUTPUT_DATA_DIR = Path("results/imputation/pretrained_model_eval/summaries/")
 OUTPUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 SEEDS = [86400, 4, 42]
@@ -41,9 +36,9 @@ def calculate_mase_summary(error_df, seed, model_type, num_quantiles, partition)
     evaluated_df = error_df[error_df["evaluated"]]
 
     summary = (
-        evaluated_df
-        .groupby(["store_id", "product_id"])
-        [[f"ase_{lag}hr" for lag in LAGS]]
+        evaluated_df.groupby(["store_id", "product_id"])[
+            [f"ase_{lag}hr" for lag in LAGS]
+        ]
         .mean()
         .reset_index()
     )
@@ -67,9 +62,7 @@ def calculate_mase_summary(error_df, seed, model_type, num_quantiles, partition)
     return summary
 
 
-def calculate_uncertainty_summary(
-    error_df, seed, model_type, num_quantiles, partition
-):
+def calculate_uncertainty_summary(error_df, seed, model_type, num_quantiles, partition):
     """Calculate per-series uncertainty metrics and attach metadata."""
 
     summary = um.interval_metrics_by_group(error_df)
@@ -83,22 +76,15 @@ def calculate_uncertainty_summary(
 
 
 for model_type, num_quantiles in MODEL_TYPE_QUANTILE_NUMBERS:
-
     calculate_uncertainty = num_quantiles is not None
 
     print(f"Model Type: {model_type}")
-    print(
-        f"Number of Quantiles: "
-        f"{num_quantiles if calculate_uncertainty else 1}"
-    )
+    print(f"Number of Quantiles: {num_quantiles if calculate_uncertainty else 1}")
 
     for seed in SEEDS:
-
         print(f"Seed: {seed}")
 
-        file_infix = (
-            f"seed_{seed}_{model_type}_{num_quantiles}_quantiles"
-        )
+        file_infix = f"seed_{seed}_{model_type}_{num_quantiles}_quantiles"
         file_name = FILE_STEM + "_" + file_infix + ".csv"
         file_path = INFERENCE_DATA_DIR / file_name
 
@@ -141,7 +127,6 @@ for model_type, num_quantiles in MODEL_TYPE_QUANTILE_NUMBERS:
         # MASE
         # --------------------------------------------------
         for partition, partition_df in partitions.items():
-
             mase_summary = calculate_mase_summary(
                 error_df=partition_df,
                 seed=seed,
@@ -157,9 +142,7 @@ for model_type, num_quantiles in MODEL_TYPE_QUANTILE_NUMBERS:
         # --------------------------------------------------
         # The baseline model has no prediction intervals
         if calculate_uncertainty:
-
             for partition, partition_df in partitions.items():
-
                 uncertainty_summary = calculate_uncertainty_summary(
                     error_df=partition_df,
                     seed=seed,
@@ -201,7 +184,6 @@ print(f"Saved MASE results to: {mase_output_path}")
 
 # Uncertainty metrics
 if uncertainty_results:
-
     uncertainty_df = pd.concat(
         uncertainty_results,
         ignore_index=True,
