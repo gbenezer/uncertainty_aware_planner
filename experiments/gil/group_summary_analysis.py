@@ -41,10 +41,13 @@ def calculate_mase_summary(error_df, seed, model_type, num_quantiles, partition)
         evaluated_df.groupby(["store_id", "product_id"])
         .agg(
             **{
-                f"ase_{lag}hr_mean": (f"ase_{lag}hr", "mean"),
-                f"ase_{lag}hr_n": (f"ase_{lag}hr", "count"),
+                key: value
+                for lag in LAGS
+                for key, value in {
+                    f"ase_{lag}hr_mean": (f"ase_{lag}hr", "mean"),
+                    f"ase_{lag}hr_n": (f"ase_{lag}hr", "count"),
+                }.items()
             }
-            for lag in LAGS
         )
         .reset_index()
     )
