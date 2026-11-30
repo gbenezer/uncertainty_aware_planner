@@ -112,7 +112,7 @@ for key, value in RUN_DATA_FIGURE_MAP.items():
         run_fig.update_yaxes(range=[0, None])
     file_name = f"{key}_violin_plot.html"
     file_path = FIGURE_DIR / file_name
-    run_fig.write_html(file_path)
+    # run_fig.write_html(file_path)
 
 # run_data_summary_df.to_csv(
 #     (SUMMARY_DIR / "pretrained_model_eval_py_execution_1_latency_summary.csv")
@@ -209,14 +209,14 @@ for metric_type in metric_df["metric"].cat.categories:
     metric_figure = create_violin_plots(df=metric_df, metric_str=metric_type)
     file_name = f"{metric_type}_violin_plot_array.html"
     file_path = FIGURE_DIR / file_name
-    metric_figure.write_html(file_path)
+    # metric_figure.write_html(file_path)
 
     metric_figure = create_violin_plots(
         df=metric_df, metric_str=metric_type, array=False
     )
     file_name = f"{metric_type}_overall_violin_plot.html"
     file_path = FIGURE_DIR / file_name
-    metric_figure.write_html(file_path)
+    # metric_figure.write_html(file_path)
 
     # filter the dataframe
     filtered_df = metric_df[metric_df["metric"] == metric_type]
@@ -345,4 +345,4 @@ for metric_type in metric_df["metric"].cat.categories:
 
     file_name = PRETRAINED_STEM + f"_{metric_type}_summary.csv"
     file_path = SUMMARY_DIR / file_name
-    summary_df.to_csv(file_path)
+    # summary_df.to_csv(file_path)
