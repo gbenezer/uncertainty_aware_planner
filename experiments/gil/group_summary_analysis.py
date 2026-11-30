@@ -38,22 +38,42 @@ def calculate_mase_summary(error_df, seed, model_type, num_quantiles, partition)
     evaluated_df = error_df[error_df["evaluated"]]
 
     summary = (
-        evaluated_df.groupby(["store_id", "product_id"])[
-            [f"ase_{lag}hr" for lag in LAGS]
-        ]
-        .mean()
+        evaluated_df.groupby(["store_id", "product_id"])
+        .agg(
+            **{
+                f"ase_{lag}hr_mean": (f"ase_{lag}hr", "mean"),
+                f"ase_{lag}hr_n": (f"ase_{lag}hr", "count"),
+            }
+            for lag in LAGS
+        )
         .reset_index()
     )
 
     # Convert lag-specific columns into long format
-    summary = summary.melt(
-        id_vars=["store_id", "product_id"],
-        value_vars=[f"ase_{lag}hr" for lag in LAGS],
-        var_name="lag",
-        value_name="mase",
-    )
+    summaries = []
 
-    summary["lag"] = summary["lag"].str.extract(r"ase_(\d+)hr").astype(int)
+    for lag in LAGS:
+        lag_summary = summary[
+            [
+                "store_id",
+                "product_id",
+                f"ase_{lag}hr_mean",
+                f"ase_{lag}hr_n",
+            ]
+        ].copy()
+
+        lag_summary = lag_summary.rename(
+            columns={
+                f"ase_{lag}hr_mean": "mase",
+                f"ase_{lag}hr_n": "n",
+            }
+        )
+
+        lag_summary["lag"] = lag
+
+        summaries.append(lag_summary)
+
+    summary = pd.concat(summaries, ignore_index=True)
 
     # Attach experimental metadata
     summary["seed"] = seed
@@ -175,6 +195,7 @@ mase_df = mase_df[
         "partition",
         "lag",
         "mase",
+        "n",
     ]
 ]
 
