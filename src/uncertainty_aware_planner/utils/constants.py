@@ -55,3 +55,6 @@ WINDOW_NUMBER = 6
 
 # Imputation window duration is 28 days training and validation
 IMPUTATION_WINDOW_DURATION = 28
+
+# lags for useful 1 hour, 1 day, and 1 week calculations of MASE
+LAGS = (1, 24, 168)
