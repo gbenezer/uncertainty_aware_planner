@@ -1,13 +1,6 @@
 """Utility functions for Plotly visualization"""
 
-from pathlib import Path
-from typing import Union
-import pandas as pd
 import plotly.graph_objects as go
-import uncertainty_aware_planner.data.helper_functions as help_fun
-import uncertainty_aware_planner.evaluation.imputation_evaluation_helpers as ieh
-import uncertainty_aware_planner.evaluation.error_metrics as em
-import uncertainty_aware_planner.evaluation.uncertainty_metrics as um
 
 # slideshow figure styling
 BASE_FONT_SIZE = 18  # tick labels, legend entries, facet labels, annotations
