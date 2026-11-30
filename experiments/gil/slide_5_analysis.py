@@ -9,6 +9,9 @@ import uncertainty_aware_planner.evaluation.uncertainty_metrics as um
 # constants that can be modulated
 INFERENCE_DATA_DIR = Path("results/imputation/pretrained_model_eval/model_outputs")
 FILE_STEM = "pretrained_model_inference_output"
+OUTPUT_DATA_DIR = Path(
+    "results/imputation/pretrained_model_eval/summaries/group_analysis"
+)
 SEEDS = [86400, 4, 42]
 THRESHOLD = 1 / 24
 MEAN_SOURCE = "full"
@@ -34,6 +37,7 @@ MPIW_COLUMNS = [
     "median_piw",
     "std_piw",
 ]
+LAGS = (1, 24, 168)
 
 for model_combo in MODEL_TYPE_QUANTILE_NUMBERS:
     # extract relevant model parameters
@@ -47,9 +51,8 @@ for model_combo in MODEL_TYPE_QUANTILE_NUMBERS:
 
     for seed in SEEDS:
         print(f"Seed: {seed}")
-        file_name = (
-            FILE_STEM + f"_seed_{seed}_{model_type}_{num_quantiles}_quantiles.csv"
-        )
+        file_infix = f"seed_{seed}_{model_type}_{num_quantiles}_quantiles"
+        file_name = FILE_STEM + "_" + file_infix + ".csv"
         file_path = INFERENCE_DATA_DIR / file_name
 
         # load the appropriate data
@@ -57,7 +60,7 @@ for model_combo in MODEL_TYPE_QUANTILE_NUMBERS:
 
         # calculate the scaled absolute error
         error_df = em.scaled_absolute_errors(
-            imputed_df=inference_df, lags=(1,), series_hourly=SERIES_HOURLY
+            imputed_df=inference_df, lags=LAGS, series_hourly=SERIES_HOURLY
         )
 
         # add the inference data to the calculated errors
@@ -79,7 +82,21 @@ for model_combo in MODEL_TYPE_QUANTILE_NUMBERS:
             mean_source=MEAN_SOURCE,
         )
 
-        # summarize the 1-hour MASE across series
+        # summarize the MASE across series
+
+        # saving for future utilization (poor extensibility given repeated call below)
+        for lag in LAGS:
+            mase_summary = (
+                error_eval_df[error_eval_df["evaluated"]]
+                .groupby(["store_id", "product_id"])
+                .agg({f"ase_{lag}hr": "mean"})
+                .reset_index()
+                .sort_values(by=f"ase_{lag}hr", ascending=False)
+            )
+            output_file_name = file_infix + f"store_product_{lag}hr_MASE_summary.csv"
+            output_file_path = OUTPUT_DATA_DIR / output_file_name
+            mase_summary.to_csv(path_or_buf=output_file_path)
+
         store_product_mase_summary = (
             error_eval_df[error_eval_df["evaluated"]]
             .groupby(["store_id", "product_id"])
@@ -117,6 +134,12 @@ for model_combo in MODEL_TYPE_QUANTILE_NUMBERS:
             store_product_uncertainty_summary = um.interval_metrics_by_group(
                 error_eval_df
             )
+            # saving for future analysis
+            output_file_name = file_infix + f"store_product_uncertainty_summary.csv"
+            output_file_path = OUTPUT_DATA_DIR / output_file_name
+            store_product_uncertainty_summary.to_csv(path_or_buf=output_file_path)
+
+            # partitioning
             low_volume_store_product_uncertainty_summary = um.interval_metrics_by_group(
                 low_volume_error_eval_df
             )
@@ -137,7 +160,9 @@ for model_combo in MODEL_TYPE_QUANTILE_NUMBERS:
             high_volume_store_product_picp = (
                 high_volume_store_product_uncertainty_summary.sort_values(by="picp")
             )
-            high_volume_store_product_picp = high_volume_store_product_picp[PICP_COLUMNS]
+            high_volume_store_product_picp = high_volume_store_product_picp[
+                PICP_COLUMNS
+            ]
 
             # sort by MPIW
             store_product_mpiw = store_product_uncertainty_summary.sort_values(
@@ -155,7 +180,9 @@ for model_combo in MODEL_TYPE_QUANTILE_NUMBERS:
                     by="mpiw", ascending=False
                 )
             )
-            high_volume_store_product_mpiw = high_volume_store_product_mpiw[MPIW_COLUMNS]
+            high_volume_store_product_mpiw = high_volume_store_product_mpiw[
+                MPIW_COLUMNS
+            ]
 
             print("\n")
 
