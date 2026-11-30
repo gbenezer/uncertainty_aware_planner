@@ -95,7 +95,7 @@ for model_combo in MODEL_TYPE_QUANTILE_NUMBERS:
                 .reset_index()
                 .sort_values(by=f"ase_{lag}hr", ascending=False)
             )
-            output_file_name = file_infix + f"store_product_{lag}hr_MASE_summary.csv"
+            output_file_name = file_infix + f"_store_product_{lag}hr_MASE_summary.csv"
             output_file_path = OUTPUT_DATA_DIR / output_file_name
             mase_summary.to_csv(path_or_buf=output_file_path)
 
@@ -137,7 +137,7 @@ for model_combo in MODEL_TYPE_QUANTILE_NUMBERS:
                 error_eval_df
             )
             # saving for future analysis
-            output_file_name = file_infix + f"store_product_uncertainty_summary.csv"
+            output_file_name = file_infix + f"_store_product_uncertainty_summary.csv"
             output_file_path = OUTPUT_DATA_DIR / output_file_name
             store_product_uncertainty_summary.to_csv(path_or_buf=output_file_path)
 
