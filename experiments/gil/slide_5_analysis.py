@@ -12,6 +12,8 @@ FILE_STEM = "pretrained_model_inference_output"
 OUTPUT_DATA_DIR = Path(
     "results/imputation/pretrained_model_eval/summaries/group_analysis"
 )
+if not OUTPUT_DATA_DIR.exists():
+    OUTPUT_DATA_DIR.mkdir(exist_ok=True)
 SEEDS = [86400, 4, 42]
 THRESHOLD = 1 / 24
 MEAN_SOURCE = "full"
