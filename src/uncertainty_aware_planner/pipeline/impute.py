@@ -175,8 +175,8 @@ def imputed_table(
 
     positions = cube.series_index(base["store_id"], base["product_id"])
     table = cube.series[HIERARCHY].iloc[positions].reset_index(drop=True)
-    table["date"] = base["date"]
-    table["time"] = base["hour"]
+    table["date"] = base["datetime"].dt.date
+    table["time"] = base["datetime"].dt.time
     table["datetime"] = base["datetime"]
     table["impute_model_id"] = model_id
     table["impute_seed"] = pd.array([seed] * n, dtype="UInt32")
