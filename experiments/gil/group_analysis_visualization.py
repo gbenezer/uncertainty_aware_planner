@@ -93,7 +93,8 @@ group_uncertainty_df["num_quantiles"] = (
 
 # violin plots for uncertainty metrics
 for key, value in UNCERTAINTY_DATA_FIGURE_MAP.items():
-    figure_label_map = LABEL_MAP.copy().update({key: value})
+    figure_label_map = LABEL_MAP.copy()
+    figure_label_map.update({key: value})
     fig = apply_slide_style(
         px.violin(
             group_uncertainty_df,
@@ -115,7 +116,8 @@ for key, value in UNCERTAINTY_DATA_FIGURE_MAP.items():
 # scatter plots for uncertainty metrics
 for xy_tuple in UNCERTAINTY_XY_TUPLES:
     x_var, y_var = xy_tuple
-    figure_label_map = LABEL_MAP.copy().update(
+    figure_label_map = LABEL_MAP.copy()
+    figure_label_map.update(
         {
             x_var: UNCERTAINTY_DATA_FIGURE_MAP[x_var],
             y_var: UNCERTAINTY_DATA_FIGURE_MAP[y_var],
@@ -147,7 +149,8 @@ for lag in LAGS:
 
     # mase violin plot
     mase_label = "Mean Absolute<br>Scaled Error<br>" + label_suffix
-    figure_label_map = LABEL_MAP.copy().update({"mase": mase_label})
+    figure_label_map = LABEL_MAP.copy()
+    figure_label_map.update({"mase": mase_label})
     fig = apply_slide_style(
         px.violin(
             current_subdf,
@@ -168,7 +171,8 @@ for lag in LAGS:
 
     # sample size for MASE
     mase_n_label = "Mean Absolute Scaled Error<br>Sample Size, " + label_suffix
-    figure_label_map = LABEL_MAP.copy().update({"n": mase_n_label})
+    figure_label_map = LABEL_MAP.copy()
+    figure_label_map.update({"n": mase_n_label})
     fig = apply_slide_style(
         px.violin(
             current_subdf,
@@ -188,7 +192,8 @@ for lag in LAGS:
     fig.write_html(file_path)
 
     # scatter plot for association between sample size and MASE
-    figure_label_map = LABEL_MAP.copy().update({"mase": mase_label, "n": mase_n_label})
+    figure_label_map = LABEL_MAP.copy()
+    figure_label_map.update({"mase": mase_label, "n": mase_n_label})
     fig = apply_slide_style(
         px.scatter(
             current_subdf,
