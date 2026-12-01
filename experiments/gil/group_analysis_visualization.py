@@ -39,6 +39,14 @@ LAG_MAP = {
 }
 SCATTERPLOT_MARKER_OPACITY = 0.15
 VIOLIN_POINTS = "suspectedoutliers"
+LABEL_MAP = {"store_id": "Store ID", "product_id": "Product ID"}
+HOVER_DATA_COLUMNS = [key for key in LABEL_MAP.keys()]
+LABEL_MAP.update(
+    {
+        "model_type": "Model Type",
+        "num_quantiles": "Number of<br>Estimated Quantiles",
+    }
+)
 
 group_mase_df = pd.read_csv(GROUP_MASE_FILE)
 group_uncertainty_df = pd.read_csv(GROUP_UNCERTAINTY_FILE)
@@ -85,6 +93,7 @@ group_uncertainty_df["num_quantiles"] = (
 
 # violin plots for uncertainty metrics
 for key, value in UNCERTAINTY_DATA_FIGURE_MAP.items():
+    figure_label_map = LABEL_MAP.copy().update({key: value})
     fig = apply_slide_style(
         px.violin(
             group_uncertainty_df,
@@ -93,11 +102,8 @@ for key, value in UNCERTAINTY_DATA_FIGURE_MAP.items():
             box=True,
             points=VIOLIN_POINTS,
             color="num_quantiles",
-            labels={
-                key: value,
-                "model_type": "Model Type",
-                "num_quantiles": "Number of<br>Estimated Quantiles",
-            },
+            hover_data=HOVER_DATA_COLUMNS,
+            labels=figure_label_map,
             category_orders={"num_quantiles": [1, 2, 3]},
             template="seaborn",
         )
@@ -109,6 +115,12 @@ for key, value in UNCERTAINTY_DATA_FIGURE_MAP.items():
 # scatter plots for uncertainty metrics
 for xy_tuple in UNCERTAINTY_XY_TUPLES:
     x_var, y_var = xy_tuple
+    figure_label_map = LABEL_MAP.copy().update(
+        {
+            x_var: UNCERTAINTY_DATA_FIGURE_MAP[x_var],
+            y_var: UNCERTAINTY_DATA_FIGURE_MAP[y_var],
+        }
+    )
     fig = apply_slide_style(
         px.scatter(
             group_uncertainty_df,
@@ -117,12 +129,8 @@ for xy_tuple in UNCERTAINTY_XY_TUPLES:
             color="num_quantiles",
             symbol="model_type",
             opacity=SCATTERPLOT_MARKER_OPACITY,
-            labels={
-                x_var: UNCERTAINTY_DATA_FIGURE_MAP[x_var],
-                y_var: UNCERTAINTY_DATA_FIGURE_MAP[y_var],
-                "model_type": "Model Type",
-                "num_quantiles": "Number of<br>Estimated Quantiles",
-            },
+            hover_data=HOVER_DATA_COLUMNS,
+            labels=figure_label_map,
             category_orders={"num_quantiles": [1, 2, 3]},
             template="seaborn",
         )
@@ -139,6 +147,7 @@ for lag in LAGS:
 
     # mase violin plot
     mase_label = "Mean Absolute<br>Scaled Error<br>" + label_suffix
+    figure_label_map = LABEL_MAP.copy().update({"mase": mase_label})
     fig = apply_slide_style(
         px.violin(
             current_subdf,
@@ -147,11 +156,8 @@ for lag in LAGS:
             box=True,
             points=VIOLIN_POINTS,
             color="num_quantiles",
-            labels={
-                "mase": mase_label,
-                "model_type": "Model Type",
-                "num_quantiles": "Number of<br>Estimated Quantiles",
-            },
+            hover_data=HOVER_DATA_COLUMNS,
+            labels=figure_label_map,
             category_orders={"num_quantiles": [1, 2, 3]},
             template="seaborn",
         )
@@ -162,6 +168,7 @@ for lag in LAGS:
 
     # sample size for MASE
     mase_n_label = "Mean Absolute Scaled Error<br>Sample Size, " + label_suffix
+    figure_label_map = LABEL_MAP.copy().update({"n": mase_n_label})
     fig = apply_slide_style(
         px.violin(
             current_subdf,
@@ -170,11 +177,8 @@ for lag in LAGS:
             box=True,
             points=VIOLIN_POINTS,
             color="num_quantiles",
-            labels={
-                "n": mase_n_label,
-                "model_type": "Model Type",
-                "num_quantiles": "Number of<br>Estimated Quantiles",
-            },
+            hover_data=HOVER_DATA_COLUMNS,
+            labels=figure_label_map,
             category_orders={"num_quantiles": [1, 2, 3]},
             template="seaborn",
         )
@@ -184,6 +188,7 @@ for lag in LAGS:
     fig.write_html(file_path)
 
     # scatter plot for association between sample size and MASE
+    figure_label_map = LABEL_MAP.copy().update({"mase": mase_label, "n": mase_n_label})
     fig = apply_slide_style(
         px.scatter(
             current_subdf,
@@ -192,12 +197,8 @@ for lag in LAGS:
             color="num_quantiles",
             symbol="model_type",
             opacity=SCATTERPLOT_MARKER_OPACITY,
-            labels={
-                "mase": mase_label,
-                "n": mase_n_label,
-                "model_type": "Model Type",
-                "num_quantiles": "Number of<br>Estimated Quantiles",
-            },
+            hover_data=HOVER_DATA_COLUMNS,
+            labels=figure_label_map,
             category_orders={"num_quantiles": [1, 2, 3]},
             template="seaborn",
         )
