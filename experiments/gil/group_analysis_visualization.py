@@ -52,25 +52,26 @@ group_uncertainty_df = group_uncertainty_df[
 ].drop(columns="partition")
 
 # model type processing
-group_mase_df["model_type"] = group_mase_df["model_type"].astype("category")
-MODEL_TYPE_RENAME_MAP = {
-    k: k.split("_")[0] + " " + k.split("_")[2]
-    for k in group_mase_df["model_type"].cat.categories
-}
-group_mase_df["model_type"] = group_mase_df["model_type"].cat.rename_categories(
-    MODEL_TYPE_RENAME_MAP
+model_types = sorted(
+    set(group_mase_df["model_type"].dropna())
+    | set(group_uncertainty_df["model_type"].dropna())
 )
 
-group_uncertainty_df["model_type"] = group_uncertainty_df["model_type"].astype(
-    "category"
-)
-MODEL_TYPE_RENAME_MAP = {
-    k: k.split("_")[0] + " " + k.split("_")[2]
-    for k in group_uncertainty_df["model_type"].cat.categories
-}
-group_uncertainty_df["model_type"] = group_uncertainty_df[
-    "model_type"
-].cat.rename_categories(MODEL_TYPE_RENAME_MAP)
+model_type_map = {k: " ".join(k.split("_")[::2]) for k in model_types}
+
+model_type_categories = [model_type_map[k] for k in model_types]
+
+for df in (group_mase_df, group_uncertainty_df):
+    df["model_type"] = (
+        df["model_type"]
+        .map(model_type_map)
+        .astype(
+            pd.CategoricalDtype(
+                categories=model_type_categories,
+                ordered=True,
+            )
+        )
+    )
 
 # number quantile processing
 group_mase_df["num_quantiles"] = (
@@ -131,7 +132,7 @@ for lag in LAGS:
     # filtering down to the appropriate lag value and
     # creating the suffix
     current_subdf = group_mase_df[group_mase_df["lag"] == lag]
-    label_suffix = LAG_MAP.get(lag) if not None else ""
+    label_suffix = LAG_MAP.get(lag, "")
 
     # mase violin plot
     mase_label = "Mean Absolute<br>Scaled Error<br>" + label_suffix
