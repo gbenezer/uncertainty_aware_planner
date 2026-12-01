@@ -92,15 +92,15 @@
 
 | Slice | Test WAPE | Test WPE | Paper-style WAPE | Fold CV WAPE | Published WAPE / WPE | Pass | >= 1 SD better (optional) | Improvement (SD_cv) | A.7.2 literal |
 |---|---|---|---|---|---|---|---|---|---|
-| all | 31.91 (1) | -2.54 (1) | 31.92 | 39.05 ± 0.62 (6) | 31.56 / -4.89 | yes | no | -0.56 | no |
-| low_sales | 38.44 (1) | -0.06 (1) | 38.61 | 45.07 ± 0.56 (6) | 39.78 / -1.03 | yes | yes | 2.42 | no |
-| high_sales | 25.56 (1) | -4.95 (1) | 25.50 | 33.42 ± 1.15 (6) | 25.68 / -7.63 | yes | no | 0.11 | no |
+| all | 31.90 (1) | -2.54 (1) | 31.92 | 39.05 ± 0.62 (6) | 31.56 / -4.89 | yes | no | -0.55 | no |
+| low_sales | 39.74 (1) | 0.92 (1) | 39.98 | 45.07 ± 0.56 (6) | 39.78 / -1.03 | yes | no | 0.06 | no |
+| high_sales | 26.21 (1) | -5.05 (1) | 26.14 | 33.42 ± 1.15 (6) | 25.68 / -7.63 | yes | no | -0.46 | no |
 
 | Slice | Test MASE | Test PICP95 | Test MPIW95 | Test PICP95 (cal) | Test MPIW95 (cal) |
 |---|---|---|---|---|---|
-| all | 0.936 | 95.85 | 2.097 | n/a | n/a |
-| low_sales | 0.946 | 96.46 | 1.606 | n/a | n/a |
-| high_sales | 0.907 | 93.77 | 3.761 | n/a | n/a |
+| all | 0.936 | 95.87 | 2.099 | 96.17 | 2.131 |
+| low_sales | 0.924 | 96.89 | 1.528 | 97.17 | 1.557 |
+| high_sales | 0.969 | 92.93 | 3.742 | 93.29 | 3.779 |
 
 ## fc-tft-quantile (imp-none-censored, project, point estimated_demand)
 
@@ -120,15 +120,15 @@
 
 | Slice | Test WAPE | Test WPE | Paper-style WAPE | Fold CV WAPE | Published WAPE / WPE | Pass | >= 1 SD better (optional) | Improvement (SD_cv) | A.7.2 literal |
 |---|---|---|---|---|---|---|---|---|---|
-| all | 33.30 ± 0.31 (3) | -11.53 ± 2.95 (3) | 33.44 | 39.33 ± 2.82 (18) | 31.75 / -7.37 | yes | no | -0.55 | no |
-| low_sales | 38.89 ± 1.02 (3) | -8.98 ± 8.07 (3) | 39.04 | 44.81 ± 3.06 (18) | 37.04 / -1.72 | yes | no | -0.60 | no |
-| high_sales | 29.24 ± 0.62 (3) | -13.38 ± 1.23 (3) | 29.39 | 35.01 ± 4.15 (18) | 27.95 / -11.46 | yes | no | -0.31 | no |
+| all | 33.63 ± 0.92 (3) | -11.29 ± 2.70 (3) | 33.74 | 39.33 ± 2.82 (18) | 31.75 / -7.37 | yes | no | -0.67 | no |
+| low_sales | 38.75 ± 0.13 (3) | -7.55 ± 0.67 (3) | 38.90 | 44.81 ± 3.06 (18) | 37.04 / -1.72 | yes | no | -0.56 | no |
+| high_sales | 29.92 ± 1.60 (3) | -14.00 ± 4.17 (3) | 30.03 | 35.01 ± 4.15 (18) | 27.95 / -11.46 | yes | no | -0.47 | no |
 
 | Slice | Test MASE | Test PICP95 | Test MPIW95 | Test PICP95 (cal) | Test MPIW95 (cal) |
 |---|---|---|---|---|---|
-| all | 0.954 | 89.84 | 1.592 | n/a | n/a |
-| low_sales | 0.917 | 91.34 | 1.131 | n/a | n/a |
-| high_sales | 1.053 | 85.54 | 2.915 | n/a | n/a |
+| all | 0.955 | 89.89 | 1.591 | 94.54 | 1.806 |
+| low_sales | 0.913 | 91.77 | 1.156 | 96.73 | 1.364 |
+| high_sales | 1.067 | 84.50 | 2.840 | 88.25 | 3.073 |
 
 ## Paired bootstrap against the baseline
 
@@ -141,4 +141,3 @@ favours the model), with its 95% bootstrap interval.
 | fc-dlinear-plus | imp-none-censored | estimated_demand | fc-dlinear-baseline | imp-none-censored | 30.70 | 31.74 | -1.05 | [-1.13, -0.96] | 50000 | 1000 |
 | fc-tft-quantile | imp-none-censored | estimated_demand | fc-dlinear-baseline | imp-none-censored | 33.27 | 31.74 | 1.53 | [1.36, 1.72] | 50000 | 1000 |
 | fc-dlinear-plus | imp-none-censored | q500 | fc-dlinear-baseline | imp-none-censored | 30.70 | 31.74 | -1.05 | [-1.13, -0.96] | 50000 | 1000 |
-| fc-tft-quantile | imp-none-censored | q500 | fc-dlinear-baseline | imp-none-censored | 32.36 | 31.74 | 0.62 | [0.44, 0.81] | 50000 | 1000 |
