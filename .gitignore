@@ -244,3 +244,8 @@ results/imputation/cv_folds/units/*
 
 # advisory lock used by pipeline/evaluate_forecasting.py while it merges metrics
 results/**/.evaluate.lock
+
+# adding an entry so that some very big CSVs in the results directory don't get committed
+results/imputation/pretrained_model_eval/model_outputs/*.csv
+results/imputation/pretrained_model_eval/summaries/mase_summary.csv
+results/imputation/pretrained_model_eval/summaries/uncertainty_summary.csv
