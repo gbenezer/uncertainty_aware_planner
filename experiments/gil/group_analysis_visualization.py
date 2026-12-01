@@ -19,9 +19,9 @@ FIGURE_DIR = (
 UNCERTAINTY_DATA_FIGURE_MAP = {
     "picp": "Prediction Interval<br>Coverage Percent",
     "coverage_gap": "Prediction Interval<br>Coverage Gap",
-    "n_picp": "Prediction Interval<br>Coverage Percent<br>Sample Size",
+    "n_picp": "Prediction Interval Coverage Percent<br>Sample Size",
     "mpiw": "Mean Prediction<br>Interval Width",
-    "n_mpiw": "Mean Prediction<br>Interval Width<br>Sample Size",
+    "n_mpiw": "Mean Prediction Interval Width<br>Sample Size",
     "median_piw": "Median Prediction<br>Interval Width",
     "std_piw": "Standard Deviation of<br>Prediction Interval Width",
 }
@@ -37,6 +37,8 @@ LAG_MAP = {
     24: "1 Day",
     168: "1 Week",
 }
+SCATTERPLOT_MARKER_OPACITY = 0.15
+VIOLIN_POINTS = "suspectedoutliers"
 
 group_mase_df = pd.read_csv(GROUP_MASE_FILE)
 group_uncertainty_df = pd.read_csv(GROUP_UNCERTAINTY_FILE)
@@ -89,7 +91,7 @@ for key, value in UNCERTAINTY_DATA_FIGURE_MAP.items():
             x="model_type",
             y=key,
             box=True,
-            points="all",
+            points=VIOLIN_POINTS,
             color="num_quantiles",
             labels={
                 key: value,
@@ -114,6 +116,7 @@ for xy_tuple in UNCERTAINTY_XY_TUPLES:
             y=y_var,
             color="num_quantiles",
             symbol="model_type",
+            opacity=SCATTERPLOT_MARKER_OPACITY,
             labels={
                 x_var: UNCERTAINTY_DATA_FIGURE_MAP[x_var],
                 y_var: UNCERTAINTY_DATA_FIGURE_MAP[y_var],
@@ -142,7 +145,7 @@ for lag in LAGS:
             x="model_type",
             y="mase",
             box=True,
-            points="all",
+            points=VIOLIN_POINTS,
             color="num_quantiles",
             labels={
                 "mase": mase_label,
@@ -165,7 +168,7 @@ for lag in LAGS:
             x="model_type",
             y="n",
             box=True,
-            points="all",
+            points=VIOLIN_POINTS,
             color="num_quantiles",
             labels={
                 "n": mase_n_label,
@@ -188,6 +191,7 @@ for lag in LAGS:
             y="mase",
             color="num_quantiles",
             symbol="model_type",
+            opacity=SCATTERPLOT_MARKER_OPACITY,
             labels={
                 "mase": mase_label,
                 "n": mase_n_label,
