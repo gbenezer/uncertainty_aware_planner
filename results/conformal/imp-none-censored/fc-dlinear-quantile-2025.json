@@ -1,0 +1,120 @@
+{
+  "run_id": "imp-none-censored/fc-dlinear-quantile-2025",
+  "feature": "forecasting",
+  "alpha": 0.05,
+  "qhat": 0.020802426338195623,
+  "n_calibration": 198987,
+  "n_excluded": 151013,
+  "n_check": 206562,
+  "tables": {
+    "final_calib.parquet": {
+      "input": "/home/yadalla.t/uncertainty_aware_planner/data/processed/forecast/imp-none-censored/fc-dlinear-quantile-2025/final_calib.parquet",
+      "input_sha256": "8526199a11a569636dbeecd25382186d0b21e5b2b3d378f55e0faf8c176fe7eb",
+      "output": "/home/yadalla.t/uncertainty_aware_planner/data/processed/conformal/imp-none-censored/fc-dlinear-quantile-2025/final_calib.parquet",
+      "rows": 350000,
+      "coverage": {
+        "raw": {
+          "picp": {
+            "value": 0.9464685957806077,
+            "coverage_gap": -0.0035314042193922424,
+            "n_picp": 198986
+          },
+          "mpiw": {
+            "value": 1.9451206986871419,
+            "median": 1.5469796918332577,
+            "std": 2.050772878082113,
+            "n_mpiw": 198986
+          }
+        },
+        "calibrated": {
+          "picp": {
+            "value": 0.9500067843627976,
+            "coverage_gap": 6.784362797662702e-06,
+            "n_picp": 198987
+          },
+          "mpiw": {
+            "value": 1.976209308582576,
+            "median": 1.578649333119392,
+            "std": 2.053842214696998,
+            "n_mpiw": 198987
+          }
+        }
+      }
+    },
+    "final_test.parquet": {
+      "input": "/home/yadalla.t/uncertainty_aware_planner/data/processed/forecast/imp-none-censored/fc-dlinear-quantile-2025/final_test.parquet",
+      "input_sha256": "599a3fd3827e45dc7595a9a1baf1cf6ff4a94c71e0c98d4f71243a76c20a641b",
+      "output": "/home/yadalla.t/uncertainty_aware_planner/data/processed/conformal/imp-none-censored/fc-dlinear-quantile-2025/final_test.parquet",
+      "rows": 350000,
+      "coverage": {
+        "raw": {
+          "picp": {
+            "value": 0.9586611599858621,
+            "coverage_gap": 0.008661159985862144,
+            "n_picp": 206537
+          },
+          "mpiw": {
+            "value": 2.0994760036920908,
+            "median": 1.6102242469787598,
+            "std": 2.4811210079642625,
+            "n_mpiw": 206537
+          }
+        },
+        "calibrated": {
+          "picp": {
+            "value": 0.9616967302795286,
+            "coverage_gap": 0.011696730279528667,
+            "n_picp": 206562
+          },
+          "mpiw": {
+            "value": 2.1311267959252036,
+            "median": 1.6439847357571122,
+            "std": 2.483869437693092,
+            "n_mpiw": 206562
+          }
+        }
+      }
+    }
+  },
+  "check": {
+    "raw": {
+      "picp": {
+        "value": 0.9586611599858621,
+        "coverage_gap": 0.008661159985862144,
+        "n_picp": 206537
+      },
+      "mpiw": {
+        "value": 2.0994760036920908,
+        "median": 1.6102242469787598,
+        "std": 2.4811210079642625,
+        "n_mpiw": 206537
+      }
+    },
+    "calibrated": {
+      "picp": {
+        "value": 0.9616967302795286,
+        "coverage_gap": 0.011696730279528667,
+        "n_picp": 206562
+      },
+      "mpiw": {
+        "value": 2.1311267959252036,
+        "median": 1.6439847357571122,
+        "std": 2.483869437693092,
+        "n_mpiw": 206562
+      }
+    }
+  },
+  "config": {
+    "alpha": 0.05,
+    "imputation": {
+      "check_fraction": 0.5,
+      "check_seed": 6170
+    },
+    "forecasting": {
+      "truth": "data/processed/demand_daily/imp-none-censored.parquet"
+    }
+  },
+  "config_path": "configs/conformal_prediction.yaml",
+  "git_commit": "68c16b9443c93218a86af0faf2d2f257b7c89191",
+  "created_at_utc": "2026-12-01T03:30:46+00:00"
+}
