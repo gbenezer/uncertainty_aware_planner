@@ -7,7 +7,7 @@
   absolute value. WPE sign as in the dataset paper: positive = over-forecast, negative = under-forecast.
   **Paper-style WAPE** is the dataset paper's own scoring (the ratio per target day, averaged over the days),
   shown only to compare with its published numbers.
-- **Test:** mean ± SD over seeds (number of seeds). **Fold CV:** mean ± SD over all (fold, seed) validation
+- **Test:** mean Â± SD over seeds (number of seeds). **Fold CV:** mean Â± SD over all (fold, seed) validation
   runs (number of runs); SD_cv is that SD.
 - **Published:** Wang et al. 2025 (arXiv:2505.16319), Table 3. **Pass (A.7.2):** test WAPE <= published +
   SD_cv, with SD_cv from the >= 3-fold cross-validation (Dev Contract, Appendix A.7, item 2).
@@ -15,7 +15,7 @@
   **Improvement:** (published - test WAPE) / SD_cv. **A.7.2 literal:** |fold CV mean - published| <= SD_cv.
 - **PICP / MPIW:** the team functions in `evaluation/uncertainty_metrics.py`: rows with both bounds,
   degenerate intervals (lower = upper, e.g. [0, 0]) left out.
-- Metric rows follow `contracts/CONTRACTS.md` §2.10, plus imputation_run_id, protocol, point and n_skipped.
+- Metric rows follow `contracts/CONTRACTS.md` Â§2.10, plus imputation_run_id, protocol, point and n_skipped.
 - WAPE, WPE and PICP in percent; MASE and MPIW (normalized sales units) as plain numbers.
 
 ## fc-dlinear-quantile (imp-none-censored, project, point q500)
