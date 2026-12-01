@@ -1,9 +1,7 @@
 # one-time ChatGPT-generated cleanup script
 from pathlib import Path
 
-base_directory = Path(
-    "results/imputation/pretrained_model_eval"
-)
+base_directory = Path("results/imputation/pretrained_model_eval")
 
 directories = [
     base_directory / "model_outputs",
