@@ -215,11 +215,25 @@ uv run python -m uncertainty_aware_planner.pipeline.evaluate_forecasting \
 uv run python -m uncertainty_aware_planner.pipeline.run --experiment configs/experiments/dlinear_baseline_censored.yaml
 sbatch slurm/run_experiment.sbatch configs/experiments/dlinear_baseline_censored.yaml   # the same on Explorer
 
+# Conformal calibration (split conformalized quantile regression, configs/conformal_prediction.yaml), not part of
+# pipeline.run yet. Writes calibrated copies and conformal.json (raw vs calibrated PICP/MPIW) to
+# data/processed/conformal/<imputation-run-id>/<run-id>/ for forecasts and data/processed/conformal/<run-id>/ for imputation.
+uv run python -m uncertainty_aware_planner.uq.conformal \
+    --calib data/processed/forecast/<imputation-run-id>/<run-id>/final_calib.parquet \
+    --apply data/processed/forecast/<imputation-run-id>/<run-id>/final_test.parquet
+uv run python -m uncertainty_aware_planner.pipeline.evaluate_forecasting --protocol project \
+    --tables "data/processed/conformal/<imputation-run-id>/<run-id>/final_test.parquet"   # adds PICP95/MPIW95 (cal)
+uv run python -m uncertainty_aware_planner.pipeline.impute \
+    --config configs/imputation_models/dlinear_imputation_quantile.yaml --seed 86400          # final model, GPU
+uv run python -m uncertainty_aware_planner.uq.conformal \
+    --calib data/processed/imputation/<run-id>/final_calib.parquet \
+    --apply data/processed/imputed_hourly/<run-id>.parquet
+
 # Dashboard (reads demand_daily)
 uv run streamlit run dashboard/app.py
 ```
 
-Forecast outputs written before the per-imputation-run layout move with `python -m uncertainty_aware_planner.pipeline.migrate_layout --imputation-run-id imp-none-censored` (`--dry-run` first). Conformal calibration, imputation evaluation and end-of-project data cleanup do not have a command yet; they are in progress.
+Forecast outputs written before the per-imputation-run layout move with `python -m uncertainty_aware_planner.pipeline.migrate_layout --imputation-run-id imp-none-censored` (`--dry-run` first). Imputation evaluation and end-of-project data cleanup do not have a command yet; they are in progress.
 
 Every run writes a run-log record (data version, git commit, config, seed) so any result can be reproduced.
 

@@ -373,7 +373,7 @@ def write_summary(
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path, md_path = out_dir / "summary.csv", out_dir / "summary.md"
     summary.to_csv(csv_path, index=False)
-    md_path.write_text(summary_markdown(summary, title, comparisons))
+    md_path.write_text(summary_markdown(summary, title, comparisons), encoding="utf-8")
     return csv_path, md_path
 
 
