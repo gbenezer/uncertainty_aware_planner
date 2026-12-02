@@ -175,7 +175,67 @@ def truth_config(tmp_path, *tables: pd.DataFrame) -> dict:
     )
     path = tmp_path / "truth.parquet"
     truth.to_parquet(path)
-    return {**CFG, "forecasting": {"truth": str(path)}}
+    return {
+        **CFG,
+        "slices": str(tmp_path / "slices.parquet"),
+        "forecasting": {"truth": str(path)},
+    }
+
+
+def series_truth_config(tmp_path, table: pd.DataFrame) -> dict:
+    """CFG with a truth that puts every other series of the table in low_sales (mean demand 0.5) and the rest in
+    high_sales (2.0), so both slices are present."""
+    keys = table[["store_id", "product_id"]].drop_duplicates().reset_index(drop=True)
+    truth = keys.assign(
+        date=date(2024, 4, 1),
+        demand_total=np.where(np.arange(len(keys)) % 2, 2.0, 0.5),
+        stock_hour6_22_cnt=0,
+    )
+    path = tmp_path / "truth.parquet"
+    truth.to_parquet(path)
+    return {
+        **CFG,
+        "slices": str(tmp_path / "slices.parquet"),
+        "forecasting": {"truth": str(path)},
+    }
+
+
+def test_tails_give_the_share_below_each_bound_and_ece():
+    table = pd.DataFrame(
+        {
+            "q025": [1.0] * 4,
+            "q975": [3.0] * 4,
+            "q025_cal": [0.0] * 4,
+            "q975_cal": [6.0] * 4,
+            "actual_demand": [0.5, 2.0, 2.5, 5.0],
+        }
+    )
+    out = conformal.tails(table, 0.05)
+    raw = {p["bound"]: p["observed"] for p in out["raw"]["reliability"]}
+    cal = {p["bound"]: p["observed"] for p in out["calibrated"]["reliability"]}
+    assert raw == {"lower": 0.25, "upper": 0.75}
+    assert cal == {"lower": 0.0, "upper": 1.0}
+    assert out["raw"]["ece"] == pytest.approx((0.225 + 0.225) / 2)
+    assert out["calibrated"]["ece"] == pytest.approx((0.025 + 0.025) / 2)
+    assert out["raw"]["n"] == 4
+
+
+def test_slices_split_the_check_and_add_up():
+    rows = conformal.apply_qhat(imputation_rows(n_series=40, per_series=5), 1.0)
+    slices = pd.DataFrame(
+        {
+            "store_id": np.arange(40),
+            "product_id": 1,
+            "slice": np.where(np.arange(40) < 15, "low_sales", "high_sales"),
+        }
+    )
+    out = conformal.check_by_slice(rows, slices, 0.05)
+    assert list(out) == ["all", "low_sales", "high_sales"]
+    assert out["low_sales"]["n"] == 15 * 5 and out["high_sales"]["n"] == 25 * 5
+    assert out["all"]["n"] == out["low_sales"]["n"] + out["high_sales"]["n"]
+    assert out["all"]["calibrated"] == conformal.coverage(rows)["calibrated"]
+    with pytest.raises(ValueError, match="no slice"):
+        conformal.check_by_slice(rows, slices[slices["store_id"] < 39], 0.05)
 
 
 def test_forecasting_fits_on_calib_and_checks_on_the_test_week(tmp_path):
@@ -211,9 +271,19 @@ def test_forecasting_fits_on_calib_and_checks_on_the_test_week(tmp_path):
         assert (out / f"{name}.manifest.json").exists()
     assert (out / "conformal.json").exists()
     assert file_sha256(test_path) == before
+    by_slice = report["check_by_slice"]
+    assert by_slice["all"]["n"] == scored
+    assert by_slice["all"]["calibrated"] == report["check"]["calibrated"]
+    assert by_slice["low_sales"]["n"] + by_slice["high_sales"]["n"] == scored
 
     with pytest.raises(FileExistsError):
         conformal.run(calib_path, [test_path], data_cfg, cfg, out_dir=out)
+
+    rebuilt = conformal.slice_report(out, cfg)
+    assert rebuilt["check_by_slice"] == by_slice
+    assert (out / "check_by_slice.json").exists()
+    with pytest.raises(FileExistsError):
+        conformal.slice_report(out, cfg)
 
 
 def test_forecasting_outputs_go_under_the_imputation_run(tmp_path):
@@ -261,11 +331,16 @@ def test_impute_run_to_calibrated_recovery_table(tmp_path):
     calib_path = processed / "imputation" / rid / "final_calib.parquet"
     recovery_path = processed / "imputed_hourly" / f"{rid}.parquet"
     before = file_sha256(recovery_path)
+    cfg = series_truth_config(tmp_path, pd.read_parquet(calib_path))
 
-    report = conformal.run(calib_path, [recovery_path], data_cfg, CFG)
+    report = conformal.run(calib_path, [recovery_path], data_cfg, cfg)
     out = processed / "conformal" / rid
     assert report["feature"] == "imputation"
     assert report["n_check"] > 0
+    by_slice = report["check_by_slice"]
+    assert by_slice["all"]["n"] == report["n_check"]
+    assert by_slice["low_sales"]["n"] + by_slice["high_sales"]["n"] == report["n_check"]
+    assert conformal.slice_report(out, cfg)["check_by_slice"] == by_slice
 
     original = pd.read_parquet(recovery_path)
     calibrated = pd.read_parquet(out / f"{rid}.parquet")

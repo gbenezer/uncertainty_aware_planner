@@ -228,6 +228,7 @@ uv run python -m uncertainty_aware_planner.pipeline.impute \
 uv run python -m uncertainty_aware_planner.uq.conformal \
     --calib data/processed/imputation/<run-id>/final_calib.parquet \
     --apply data/processed/imputed_hourly/<run-id>.parquet
+uv run python -m uncertainty_aware_planner.uq.conformal --report data/processed/conformal/<run-id>   # PICP/MPIW, reliability and ECE by sales slice, no refit
 
 # Dashboard (reads demand_daily)
 uv run streamlit run dashboard/app.py

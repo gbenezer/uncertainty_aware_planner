@@ -9,5 +9,7 @@ imputation:
   check_fraction: 0.5
   check_seed: 6170
 
+slices: data/processed/slices.parquet
+
 forecasting:
   truth: data/processed/demand_daily/imp-none-censored.parquet
