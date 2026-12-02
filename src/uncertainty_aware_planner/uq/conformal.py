@@ -24,6 +24,14 @@ to the recovery table that the dashboard reads.
 Inputs are never modified. Outputs, never overwritten, go to <out-dir> (default <processed>/conformal/<run_id>, where
 a forecasting run_id is <imputation_run_id>/<forecast_run_id>): a calibrated copy of every table under its input
 file name, each with a manifest, and conformal.json.
+
+The check is also reported for all rows and for the low_sales and high_sales slices (CONTRACTS.md 2.10), with the
+reliability of each bound (share of actuals below it against its nominal level) and ECE, the mean absolute gap
+over the two levels (Dev Contract A.2, Feature 2). For an output folder written before this:
+
+    python -m uncertainty_aware_planner.uq.conformal --report data/processed/conformal/<run_id>
+
+writes <folder>/check_by_slice.json from its calibrated tables, without refitting or rewriting them.
 """
 
 from __future__ import annotations
@@ -44,6 +52,8 @@ from uncertainty_aware_planner.data.outputs import (
     write_parquet,
 )
 from uncertainty_aware_planner.evaluation.forecast_metrics import (
+    SLICES,
+    attach_slices,
     load_truth,
     score_table,
 )
@@ -51,6 +61,7 @@ from uncertainty_aware_planner.evaluation.uncertainty_metrics import (
     mean_prediction_interval_width,
     prediction_interval_coverage_fraction,
 )
+from uncertainty_aware_planner.pipeline.evaluate_forecasting import load_slices
 from uncertainty_aware_planner.utils.constants import SERIES_KEYS
 from uncertainty_aware_planner.utils.util_functions import (
     _require_columns,
@@ -177,6 +188,79 @@ def coverage(table: pd.DataFrame) -> dict:
     }
 
 
+def tails(table: pd.DataFrame, alpha: float) -> dict:
+    """Raw and calibrated reliability of the two bounds over rows with an actual: the share of actuals below the
+    lower bound (nominal alpha / 2) and at or below the upper bound (nominal 1 - alpha / 2), and ECE, the mean
+    absolute gap between observed and nominal over the two levels."""
+    rows = table[table["actual_demand"].notna()]
+    y = rows["actual_demand"].to_numpy(dtype=float)
+    nominal = {"lower": alpha / 2, "upper": 1 - alpha / 2}
+    out = {}
+    for kind, (lo, hi) in (
+        ("raw", (LOWER, UPPER)),
+        ("calibrated", ("q025_cal", "q975_cal")),
+    ):
+        if not len(rows):
+            out[kind] = {"reliability": [], "ece": None, "n": 0}
+            continue
+        observed = {
+            "lower": float(np.mean(y < rows[lo].to_numpy(dtype=float))),
+            "upper": float(np.mean(y <= rows[hi].to_numpy(dtype=float))),
+        }
+        out[kind] = {
+            "reliability": [
+                {"bound": b, "nominal": nominal[b], "observed": observed[b]}
+                for b in ("lower", "upper")
+            ],
+            "ece": float(np.mean([abs(observed[b] - nominal[b]) for b in nominal])),
+            "n": len(rows),
+        }
+    return out
+
+
+def check_by_slice(rows: pd.DataFrame, slices: pd.DataFrame, alpha: float) -> dict:
+    """coverage() and tails() for all rows and for each sales slice (slices.parquet, CONTRACTS.md 2.10)."""
+    rows = attach_slices(rows, slices)
+    out = {}
+    for name in SLICES:
+        part = rows if name == "all" else rows[rows["slice"] == name]
+        out[name] = (
+            {"n": len(part), **coverage(part), "tails": tails(part, alpha)}
+            if len(part)
+            else {"n": 0}
+        )
+    return out
+
+
+def sales_slices(cfg: dict, truth: pd.DataFrame | None = None) -> pd.DataFrame:
+    """The evaluator's slices.parquet (cfg["slices"]), built from the censored truth when missing."""
+    truth_path = resolve(cfg["forecasting"]["truth"])
+    path = resolve(cfg["slices"])
+    if truth is None and not path.exists():
+        truth = load_truth(truth_path)
+    return load_slices(path, truth, truth_path)
+
+
+def slice_table(by_slice: dict) -> str:
+    """check_by_slice as a short text table for the job log."""
+    header = (
+        f"{'slice':11} {'n':>8} {'raw PICP':>9} {'cal PICP':>9} {'raw MPIW':>9} {'cal MPIW':>9} "
+        f"{'raw ECE':>8} {'cal ECE':>8}"
+    )
+    lines = [header]
+    for name, part in by_slice.items():
+        if not part["n"]:
+            lines.append(f"{name:11} {0:>8}")
+            continue
+        raw, cal, tail = part["raw"], part["calibrated"], part["tails"]
+        lines.append(
+            f"{name:11} {part['n']:>8} {raw['picp']['value'] * 100:8.2f}% {cal['picp']['value'] * 100:8.2f}% "
+            f"{raw['mpiw']['value']:9.3f} {cal['mpiw']['value']:9.3f} "
+            f"{tail['raw']['ece']:8.4f} {tail['calibrated']['ece']:8.4f}"
+        )
+    return "\n".join(lines)
+
+
 def fit(
     calib: pd.DataFrame, cfg: dict, truth: pd.DataFrame | None = None
 ) -> tuple[float, dict, pd.DataFrame | None]:
@@ -280,6 +364,11 @@ def run(
         check = pd.concat(test_rows) if test_rows else None
         report["n_check"] = None if check is None else len(check)
     report["check"] = None if check is None else coverage(check)
+    report["check_by_slice"] = (
+        None
+        if check is None
+        else check_by_slice(check, sales_slices(cfg, truth), cfg["alpha"])
+    )
     report.update(
         config=cfg,
         config_path=config_path,
@@ -290,12 +379,64 @@ def run(
     return report
 
 
+def slice_report(
+    out_dir: str | Path, cfg: dict, *, config_path: str | None = None
+) -> dict:
+    """check_by_slice for a conformal output folder that already exists, from its calibrated tables and the
+    settings in its conformal.json; nothing is refitted or rewritten. Writes <out_dir>/check_by_slice.json."""
+    out = resolve(out_dir)
+    target = out / "check_by_slice.json"
+    if target.exists():
+        raise FileExistsError(
+            f"{target} exists; conformal outputs are never overwritten"
+        )
+    fitted = json.loads((out / "conformal.json").read_text())
+    used = fitted["config"]
+    calib = pd.read_parquet(out / "final_calib.parquet")
+    feature = feature_of(calib)
+    if feature != fitted["feature"] or run_id_of(calib) != fitted["run_id"]:
+        raise ValueError(f"{out} does not hold the run its conformal.json describes")
+    if feature == "imputation":
+        part = used["imputation"]
+        _, check = split_by_series(
+            calib[calib["actual_demand"].notna()],
+            part["check_fraction"],
+            part["check_seed"],
+        )
+        truth = None
+    else:
+        truth = load_truth(resolve(used["forecasting"]["truth"]))
+        test = pd.read_parquet(out / "final_test.parquet")
+        check = scored_rows(test[test["forecast_split"] == "test"], truth)
+    slice_cfg = {**cfg, "forecasting": used.get("forecasting", cfg["forecasting"])}
+    result = {
+        "run_id": fitted["run_id"],
+        "feature": feature,
+        "alpha": fitted["alpha"],
+        "qhat": fitted["qhat"],
+        "n_check": len(check),
+        "fitted_report": str(out / "conformal.json"),
+        "check_by_slice": check_by_slice(
+            check, sales_slices(slice_cfg, truth), fitted["alpha"]
+        ),
+        "slices": str(resolve(cfg["slices"])),
+        "config_path": config_path,
+        "git_commit": get_git_state(resolve(".")),
+        "created_at_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    target.write_text(json.dumps(result, indent=2, default=str) + "\n")
+    return result
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
+    parser.add_argument("--calib", help="calibration-week table: final_calib.parquet")
     parser.add_argument(
-        "--calib", required=True, help="calibration-week table: final_calib.parquet"
+        "--report",
+        metavar="DIR",
+        help="write DIR/check_by_slice.json for an existing conformal output folder (no refit)",
     )
     parser.add_argument(
         "--apply",
@@ -307,6 +448,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--config", default=DEFAULT_CONFIG)
     parser.add_argument("--data-config", default="configs/data.yaml")
     args = parser.parse_args(argv)
+    if (args.report is None) == (args.calib is None):
+        parser.error("give either --calib (fit and apply) or --report DIR")
+    if args.report is not None:
+        result = slice_report(
+            args.report, load_yaml(args.config), config_path=args.config
+        )
+        print(
+            f"{result['run_id']} ({result['feature']}, qhat {result['qhat']:.4f})\n"
+            + slice_table(result["check_by_slice"])
+        )
+        return
 
     report = run(
         args.calib,
@@ -334,6 +486,8 @@ def main(argv: list[str] | None = None) -> None:
             default=str,
         )
     )
+    if report["check_by_slice"] is not None:
+        print(slice_table(report["check_by_slice"]))
 
 
 if __name__ == "__main__":
