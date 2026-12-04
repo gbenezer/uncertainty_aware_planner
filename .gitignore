@@ -224,6 +224,28 @@ data/*
 
 # Models trained during local experiments
 experiments/*/models/*
+
+# Directory where experimental job logs may be stored
+experiments/*/job_logs/*
+
 # SLURM job logs (keep the folder so --output paths work)
 slurm/job_logs/*
 !slurm/job_logs/.gitkeep
+
+# macOS Finder metadata
+.DS_Store
+
+# Directory with imputation model evaluation checkpoints
+models/cv_folds/*
+
+# Directory with intermediate imputation evaluation
+# metric results prior to pooling
+results/imputation/cv_folds/units/*
+
+# advisory lock used by pipeline/evaluate_forecasting.py while it merges metrics
+results/**/.evaluate.lock
+
+# adding an entry so that some very big CSVs in the results directory don't get committed
+results/imputation/pretrained_model_eval/model_outputs/*.csv
+results/imputation/pretrained_model_eval/summaries/mase_summary.csv
+results/imputation/pretrained_model_eval/summaries/uncertainty_summary.csv

@@ -1,0 +1,15 @@
+# Conformal calibration of the 95% intervals (uq/conformal.py): conformalized quantile regression.
+# Feature Cards: the last training week (06-19..06-25) is held out as the conformal calibration set.
+
+alpha: 0.05  # 95% intervals: CONTRACTS.md q025 / q975
+
+imputation:
+  # The final imputation model has masked hours only in the calibration week (data README 3.3), so they are
+  # split by store-product series: one part fits qhat, the other is the held-out coverage check.
+  check_fraction: 0.5
+  check_seed: 6170
+
+slices: data/processed/slices.parquet
+
+forecasting:
+  truth: data/processed/demand_daily/imp-none-censored.parquet

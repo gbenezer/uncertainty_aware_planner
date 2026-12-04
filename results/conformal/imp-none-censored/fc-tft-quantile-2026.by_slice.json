@@ -1,0 +1,203 @@
+{
+  "run_id": "imp-none-censored/fc-tft-quantile-2026",
+  "feature": "forecasting",
+  "alpha": 0.05,
+  "qhat": 0.0903702899813652,
+  "n_check": 206562,
+  "fitted_report": "/home/yadalla.t/uncertainty_aware_planner/data/processed/conformal/imp-none-censored/fc-tft-quantile-2026/conformal.json",
+  "check_by_slice": {
+    "all": {
+      "n": 206562,
+      "raw": {
+        "picp": {
+          "value": 0.9207259805772601,
+          "coverage_gap": -0.029274019422739883,
+          "n_picp": 206562
+        },
+        "mpiw": {
+          "value": 1.7155161184972159,
+          "median": 1.338127925992012,
+          "std": 1.4551057512887131,
+          "n_mpiw": 206562
+        }
+      },
+      "calibrated": {
+        "picp": {
+          "value": 0.9511817275200666,
+          "coverage_gap": 0.0011817275200666222,
+          "n_picp": 206562
+        },
+        "mpiw": {
+          "value": 1.8727631660858413,
+          "median": 1.4960816465318203,
+          "std": 1.4611291872977938,
+          "n_mpiw": 206562
+        }
+      },
+      "tails": {
+        "raw": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.023460268587639548
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.9441862491648997
+            }
+          ],
+          "ece": 0.016176741123730375,
+          "n": 206562
+        },
+        "calibrated": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.007498959150279335
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.9586806866703459
+            }
+          ],
+          "ece": 0.016910177089687374,
+          "n": 206562
+        }
+      }
+    },
+    "low_sales": {
+      "n": 153208,
+      "raw": {
+        "picp": {
+          "value": 0.9385214871286095,
+          "coverage_gap": -0.011478512871390456,
+          "n_picp": 153208
+        },
+        "mpiw": {
+          "value": 1.2506671670634169,
+          "median": 1.1577955763787031,
+          "std": 0.45280327514612556,
+          "n_mpiw": 153208
+        }
+      },
+      "calibrated": {
+        "picp": {
+          "value": 0.9703801368074774,
+          "coverage_gap": 0.02038013680747741,
+          "n_picp": 153208
+        },
+        "mpiw": {
+          "value": 1.40323481905276,
+          "median": 1.3149631954729557,
+          "std": 0.4592782206570536,
+          "n_mpiw": 153208
+        }
+      },
+      "tails": {
+        "raw": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.02330165526604355
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.961823142394653
+            }
+          ],
+          "ece": 0.007437601169651689,
+          "n": 153208
+        },
+        "calibrated": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.0051629157746331785
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.9755430525821106
+            }
+          ],
+          "ece": 0.010190068403738725,
+          "n": 153208
+        }
+      }
+    },
+    "high_sales": {
+      "n": 53354,
+      "raw": {
+        "picp": {
+          "value": 0.869625520110957,
+          "coverage_gap": -0.080374479889043,
+          "n_picp": 53354
+        },
+        "mpiw": {
+          "value": 3.0503472117848696,
+          "median": 2.3808741569519043,
+          "std": 2.281747558302345,
+          "n_mpiw": 53354
+        }
+      },
+      "calibrated": {
+        "picp": {
+          "value": 0.8960527795479252,
+          "coverage_gap": -0.053947220452074784,
+          "n_picp": 53354
+        },
+        "mpiw": {
+          "value": 3.221031318281446,
+          "median": 2.5532179325819016,
+          "std": 2.282282103646712,
+          "n_mpiw": 53354
+        }
+      },
+      "tails": {
+        "raw": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.02391573265359673
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.8935412527645538
+            }
+          ],
+          "ece": 0.04127150729092474,
+          "n": 53354
+        },
+        "calibrated": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.014206994789519062
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.9102597743374442
+            }
+          ],
+          "ece": 0.03776661543651835,
+          "n": 53354
+        }
+      }
+    }
+  },
+  "slices": "/home/yadalla.t/uncertainty_aware_planner/data/processed/slices.parquet",
+  "config_path": "configs/conformal_prediction.yaml",
+  "git_commit": "56eabc0e5139a76324fbad61a94846b33f86923f",
+  "created_at_utc": "2026-12-02T19:59:24+00:00"
+}
