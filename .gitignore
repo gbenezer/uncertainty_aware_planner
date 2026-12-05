@@ -221,6 +221,7 @@ __marimo__/
 
 # Data folder (where local copy of data may be cached)
 data/*
+!data/processed/imputed_hourly/imp-dlinear-3-quantile-42.parquet
 
 # Models trained during local experiments
 experiments/*/models/*
