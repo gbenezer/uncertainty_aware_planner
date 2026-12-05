@@ -3,8 +3,8 @@ import streamlit as st
 from config import DATA_PATH
 
 
-# Load processed demand data
-@st.cache_data(show_spinner="Loading processed demand data...")
+# Load complete daily demand dataset
+@st.cache_data(show_spinner="Loading daily demand data...")
 def load_data():
     data = pd.read_parquet(
         DATA_PATH,
@@ -24,12 +24,12 @@ def load_data():
         ],
     )
 
-    data["date"] = pd.to_datetime(data["date"])
+    # Prepare dates
+    data["date"] = pd.to_datetime(
+        data["date"],
+        errors="coerce",
+    ).dt.normalize()
 
-    # Filter to the latest month of available data
-    latest_date = data["date"].max()
-    start_date = latest_date - pd.DateOffset(months=1)
-
-    data = data[(data["date"] > start_date) & (data["date"] <= latest_date)].copy()
+    data = data.dropna(subset=["date"])
 
     return data
