@@ -223,6 +223,10 @@ __marimo__/
 data/*
 !data/processed/imputed_hourly/imp-dlinear-3-quantile-42.parquet
 
+# ignoring some intermediate model file directories
+results/imputation/checkpoints/dlinear_quantile_median/training/*
+results/imputation/checkpoints/dlinear_quantile_median/completed/*
+
 # Models trained during local experiments
 experiments/*/models/*
 
