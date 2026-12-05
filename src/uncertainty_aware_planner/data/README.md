@@ -28,7 +28,15 @@ Every output gets a `.manifest.json` (the file's SHA-256, config, seed, dataset 
 
 ## Step 3. Imputation models (PyPOTS: DLinear, TimesNet)
 
-**3.1 Load the data and conversion helper function into your model file.** The helper function `to_imputed_hourly` turns a PyPOTS prediction into `imputed_hourly` rows. It writes one row per hour the model filled, and the index's `keep_start` stops overlapping windows from filling an hour twice.
+**3.1 Load the data and conversion helper function into your model file.** The helper functions in `data/helper_functions.py` turn a PyPOTS prediction into `imputed_hourly` rows. They write one row per hour the model filled, and the index's `keep_start` stops overlapping windows from filling an hour twice. Pick the helper by how many quantiles the model outputs (the `quantiles` list in its `configs/imputation_models/*.yaml`):
+
+| Model output | Helper | Input | `estimated_demand` | `q025`, `q975` |
+|---|---|---|---|---|
+| Point estimate (no quantiles), e.g. `DLinear_Imputation_Baseline` | `to_imputed_hourly` | sales only, `[n_samples, n_steps]`, e.g. `model.predict(...)["imputation"][..., 0]` | the prediction | not written |
+| 2 quantiles, `[0.025, 0.975]` (e.g. `dlinear_imputation_quantile.yaml`) | `to_imputed_hourly_interval` | `model.impute(...)`, `[n_samples, n_steps, n_features, 2]` | midpoint of `q025` and `q975` | yes |
+| 3 quantiles, `[0.025, 0.500, 0.975]` (the `*_quantile_median.yaml` configs) | `to_imputed_hourly_interval_median` | `model.impute(...)`, `[n_samples, n_steps, n_features, 3]` | the 0.500 quantile | yes |
+
+The two interval helpers read feature 0 (sales) themselves and stop with an error if the last dimension is not 2 or 3. All three clip values at 0 by default (`clip_demand=True`). `evaluation/imputation_evaluation_helpers.py` (`TO_DATAFRAME`) makes the same choice from the number of quantiles. The examples below use a point model.
 
 ```python
 from pathlib import Path
@@ -86,7 +94,7 @@ rows.to_parquet(output)
 ```
 
 - **Inputs:** each sample is one 28-day window of one series, 672 hourly steps × 9 features: `[sales, discount, holiday_flag, activity_flag, precpt, avg_temperature, avg_humidity, avg_wind_level, hour/23]`. Sales are feature 0 and are what you impute. Real stockout hours are NaN. The covariates are all 7 the Dev Contract lists for Feature 1, each divided by its window max + 0.1, and come from `imputation.covariates` in `configs/data.yaml`.
-- **Columns:** `to_imputed_hourly` gives the five columns Step 4 reads. Before handing the tables to evaluation, add the rest of CONTRACTS.md §2.3: model id, seed, fold, split and quantiles.
+- **Columns:** all three helpers give the five columns Step 4 reads, and the interval helpers also fill `q025` and `q975`. Before handing the tables to evaluation, add the rest of CONTRACTS.md §2.3: model id, seed, fold and split, plus null `q025` and `q975` for a point model.
 - **Memory:** the final arrays come on top of the 4.5 GB load. Building `recovery` peaks at about 13 GB, so use the cluster or a machine with at least 16 GB. Build one part at a time and `del` it when you're done.
 
 ## Step 4. Build `demand_daily` from one imputation run
