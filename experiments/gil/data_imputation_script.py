@@ -18,22 +18,16 @@ from uncertainty_aware_planner.models.imputation import (
 # data loading
 cfg = load_config()
 cube = load_cube(cfg)
-masks = pd.read_parquet("data/processed/eval_masks.parquet")
 
 # imputation config of interest
 DLINEAR_QUANTILE_MEDIAN_CONFIG_FILE = Path(
     "configs/imputation_models/dlinear_imputation_quantile_median.yaml"
 )
 
-# other variables
-DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 SEED = 42
 
 # set the seed
-set_seed(seed)
-
-# Get a working imputation baseline log commit file hash
-SHA = get_git_state(REPO_DIR)
+set_seed(SEED)
 
 # load the config dictionary
 dlinear_quantile_median_config = load_yaml(DLINEAR_QUANTILE_MEDIAN_CONFIG_FILE)
