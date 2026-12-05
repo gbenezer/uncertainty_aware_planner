@@ -19,9 +19,14 @@ cfg = load_config()
 cube = load_cube(cfg)
 
 # imputation config of interest
-DLINEAR_QUANTILE_MEDIAN_CONFIG_FILE = Path(
-    "configs/imputation_models/dlinear_imputation_quantile_median.yaml"
+CONFIG_DIRECTORY = Path("configs") / "imputation_models"
+DLINEAR_QUANTILE_MEDIAN_CONFIG_FILE = (
+    CONFIG_DIRECTORY / "dlinear_imputation_quantile_median.yaml"
 )
+
+# inference directory
+INFERENCE_DIRECTORY = Path("data") / "processed" / "imputed_hourly"
+INFERENCE_FILE = INFERENCE_DIRECTORY / "imp-dlinear-quantile-42.parquet"
 
 SEED = 42
 
@@ -40,6 +45,6 @@ model.fit(train_set)
 recovery_set, recovery_index = build_pypots_set(cube, cfg, "recovery")
 imputation = model.impute(recovery_set)
 rows = to_imputed_hourly_interval_median(recovery_set, recovery_index, imputation)
-output = Path("data/processed/imputed_hourly/imp-dlinear-quantile-42.parquet")
+output = INFERENCE_FILE
 output.parent.mkdir(parents=True, exist_ok=True)
 rows.to_parquet(output)
