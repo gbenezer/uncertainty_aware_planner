@@ -220,8 +220,19 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Data folder (where local copy of data may be cached)
-data/*
-!data/processed/imputed_hourly/imp-dlinear-3-quantile-42.parquet
+data/Dingdong-Inc___fresh_retail_net-50_k/*
+data/hf_cache/*
+data/processed/eval_masks.parquet
+data/processed/eval_masks.parquet.manifest.json
+data/processed/splits.parquet
+data/processed/splits.parquet.manifest.json
+data/raw/DATA_VERSION.json
+data/data_Dingdong-Inc___fresh_retail_net-50_k_default_0.0.0_c374e85975c82816c495acfa904cc55ab14a47d3.lock
+data/processed/imputed_hourly/imp-dlinear-quantile-42.parquet
+
+# ignoring some intermediate model file directories
+results/imputation/checkpoints/dlinear_quantile_median/training/*
+results/imputation/checkpoints/dlinear_quantile_median/completed/*
 
 # Models trained during local experiments
 experiments/*/models/*
@@ -247,6 +258,6 @@ results/imputation/cv_folds/units/*
 results/**/.evaluate.lock
 
 # adding an entry so that some very big CSVs in the results directory don't get committed
-results/imputation/pretrained_model_eval/model_outputs/*.csv
+results/imputation/pretrained_model_eval/model_outputs/*
 results/imputation/pretrained_model_eval/summaries/mase_summary.csv
 results/imputation/pretrained_model_eval/summaries/uncertainty_summary.csv
