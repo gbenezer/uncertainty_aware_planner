@@ -111,6 +111,16 @@ class DLinear_Imputation_Quantile:
             f"{list(self.quantiles)}"
         )
 
+    def has_checkpoint(
+        self,
+        directory: Union[Path, str],
+        quantile: float,
+    ) -> bool:
+        directory = Path(directory)
+        tag = self._tag(quantile)
+
+        return (directory / f"{tag}.pypots").exists()
+
     def fit(
         self,
         train_set: Union[Dict, str],
@@ -172,4 +182,21 @@ class DLinear_Imputation_Quantile:
         directory = Path(directory)
         for q, m in self.models.items():
             m.load(str(directory / f"{self._tag(q)}.pypots"))
+        return self
+
+    def load_quantile(
+        self,
+        directory: Union[Path, str],
+        quantile: float,
+    ):
+        directory = Path(directory)
+
+        for q, m in self._select(quantile):
+            checkpoint = directory / f"{self._tag(q)}.pypots"
+
+            if not checkpoint.exists():
+                raise FileNotFoundError(checkpoint)
+
+            m.load(str(checkpoint))
+
         return self
