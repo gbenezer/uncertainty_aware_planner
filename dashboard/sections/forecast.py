@@ -1,23 +1,24 @@
-
 """Planner-friendly seven-day DLinear demand forecast."""
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-
 from config import FORECAST_PATH
+
 from models import get_model_output
 
 
 # Load predictions for the selected store and product
 def prepare_forecast(store_id, product_id):
     required = [
-        "store_id", "product_id", "forecast_date",
-        "forecast", "lower", "upper",
+        "store_id",
+        "product_id",
+        "forecast_date",
+        "forecast",
+        "lower",
+        "upper",
     ]
-    data, error = get_model_output(
-        FORECAST_PATH, required, store_id, product_id
-    )
+    data, error = get_model_output(FORECAST_PATH, required, store_id, product_id)
     if data is None:
         return None, error
 
@@ -28,9 +29,7 @@ def prepare_forecast(store_id, product_id):
     for column in ["forecast", "lower", "upper"]:
         data[column] = pd.to_numeric(data[column], errors="coerce")
 
-    data = data.dropna(
-        subset=["forecast_date", "forecast", "lower", "upper"]
-    )
+    data = data.dropna(subset=["forecast_date", "forecast", "lower", "upper"])
     data = data.sort_values("forecast_date")
     data = data.drop_duplicates(subset="forecast_date", keep="last")
 
@@ -69,15 +68,11 @@ def render_forecast(store_id, product_id):
     last_day = forecast["forecast_date"].max()
     history_end = first_day - pd.Timedelta(days=1)
     expected_days = pd.date_range(first_day, periods=7, freq="D")
-    complete = (
-        len(forecast) == 7
-        and forecast["forecast_date"].tolist() == list(expected_days)
+    complete = len(forecast) == 7 and forecast["forecast_date"].tolist() == list(
+        expected_days
     )
 
-    st.markdown(
-        f"**Forecast period:** {first_day:%b %d} – "
-        f"{last_day:%b %d, %Y}"
-    )
+    st.markdown(f"**Forecast period:** {first_day:%b %d} – {last_day:%b %d, %Y}")
     st.caption(
         f"Historical snapshot · Forecast starts after "
         f"{history_end:%b %d, %Y} · DLinear Quantile model"
@@ -202,9 +197,7 @@ def render_forecast(store_id, product_id):
 
     # Show exact daily predictions in a readable table
     st.subheader("Daily Forecast Details")
-    table = forecast[
-        ["forecast_date", "forecast", "lower", "upper"]
-    ].rename(
+    table = forecast[["forecast_date", "forecast", "lower", "upper"]].rename(
         columns={
             "forecast_date": "Date",
             "forecast": "Forecast",
@@ -217,18 +210,10 @@ def render_forecast(store_id, product_id):
         use_container_width=True,
         hide_index=True,
         column_config={
-            "Date": st.column_config.DateColumn(
-                "Date", format="YYYY-MM-DD"
-            ),
-            "Forecast": st.column_config.NumberColumn(
-                "Forecast", format="%.3f"
-            ),
-            "Lower Bound": st.column_config.NumberColumn(
-                "Lower Bound", format="%.3f"
-            ),
-            "Upper Bound": st.column_config.NumberColumn(
-                "Upper Bound", format="%.3f"
-            ),
+            "Date": st.column_config.DateColumn("Date", format="YYYY-MM-DD"),
+            "Forecast": st.column_config.NumberColumn("Forecast", format="%.3f"),
+            "Lower Bound": st.column_config.NumberColumn("Lower Bound", format="%.3f"),
+            "Upper Bound": st.column_config.NumberColumn("Upper Bound", format="%.3f"),
         },
     )
 

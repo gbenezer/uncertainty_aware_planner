@@ -22,8 +22,9 @@ import pyarrow as pa
 import pyarrow.dataset as ds
 import torch
 
-from uncertainty_aware_planner.models.forecasting.dlinear_quantile import DLinearQuantile
-
+from uncertainty_aware_planner.models.forecasting.dlinear_quantile import (
+    DLinearQuantile,
+)
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_DATA = ROOT / "data/processed/demand_daily/imp-none-censored.parquet"
@@ -44,7 +45,8 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=1024)
     parser.add_argument("--target", default="demand_total")
     parser.add_argument(
-        "--end-date", help="Last historical date, YYYY-MM-DD (default: latest data date)"
+        "--end-date",
+        help="Last historical date, YYYY-MM-DD (default: latest data date)",
     )
     return parser.parse_args()
 
@@ -128,7 +130,9 @@ def load_history(
     frame["date"] = pd.to_datetime(frame["date"]).dt.normalize()
     frame[target] = pd.to_numeric(frame[target], errors="coerce")
     frame["store_id"] = pd.to_numeric(frame["store_id"], errors="raise").astype("int64")
-    frame["product_id"] = pd.to_numeric(frame["product_id"], errors="raise").astype("int64")
+    frame["product_id"] = pd.to_numeric(frame["product_id"], errors="raise").astype(
+        "int64"
+    )
     duplicate = frame.duplicated(["store_id", "product_id", "date"])
     if duplicate.any():
         raise ValueError(
@@ -139,7 +143,11 @@ def load_history(
 
 
 def prepare_windows(
-    frame: pd.DataFrame, target: str, start: pd.Timestamp, end: pd.Timestamp, encoder_days: int
+    frame: pd.DataFrame,
+    target: str,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    encoder_days: int,
 ) -> tuple[np.ndarray, pd.DataFrame, int]:
     expected = pd.date_range(start, end, freq="D")
     # A separate row is required for every one of the 70 historical days.
@@ -159,7 +167,9 @@ def prepare_windows(
     return histories, keys, skipped
 
 
-def generate(model: DLinearQuantile, histories: np.ndarray, batch_size: int) -> np.ndarray:
+def generate(
+    model: DLinearQuantile, histories: np.ndarray, batch_size: int
+) -> np.ndarray:
     if batch_size <= 0:
         raise ValueError("--batch-size must be positive")
     predictions = []
@@ -180,12 +190,21 @@ def main() -> None:
     args = arguments()
     model, encoder_days, horizon_days = load_checkpoint(args.checkpoint)
     frame, start, end = load_history(
-        args.data, args.target, encoder_days, args.end_date, args.store_id, args.product_id
+        args.data,
+        args.target,
+        encoder_days,
+        args.end_date,
+        args.store_id,
+        args.product_id,
     )
-    histories, keys, skipped = prepare_windows(frame, args.target, start, end, encoder_days)
+    histories, keys, skipped = prepare_windows(
+        frame, args.target, start, end, encoder_days
+    )
     q = generate(model, histories, args.batch_size)
     n_series = len(keys)
-    forecast_dates = pd.date_range(end + timedelta(days=1), periods=horizon_days, freq="D")
+    forecast_dates = pd.date_range(
+        end + timedelta(days=1), periods=horizon_days, freq="D"
+    )
     output = pd.DataFrame(
         {
             "store_id": np.repeat(keys["store_id"].to_numpy(), horizon_days),
@@ -196,7 +215,10 @@ def main() -> None:
             "upper": q[:, :, 2].reshape(-1),
         }
     )
-    if not ((output["lower"] <= output["forecast"]) & (output["forecast"] <= output["upper"])).all():
+    if not (
+        (output["lower"] <= output["forecast"])
+        & (output["forecast"] <= output["upper"])
+    ).all():
         raise AssertionError("Forecast quantiles are not ordered")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     output.to_csv(args.output, index=False, date_format="%Y-%m-%d")

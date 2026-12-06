@@ -1,11 +1,9 @@
-
 """Planner-friendly daily demand chart and hourly stockout detail."""
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-
 from reconstruction import daily_reconstruction, saved_corrections
 from sections.hourly import render_hourly
 
@@ -60,11 +58,7 @@ def render_daily(filtered, store_id, product_id):
         errors="coerce",
     ).dt.normalize()
 
-    daily = (
-        daily.dropna(subset=["date"])
-        .sort_values("date")
-        .reset_index(drop=True)
-    )
+    daily = daily.dropna(subset=["date"]).sort_values("date").reset_index(drop=True)
 
     if daily.empty:
         st.info("No valid daily dates are available.")
@@ -99,9 +93,8 @@ def render_daily(filtered, store_id, product_id):
             errors="coerce",
         ).astype("float64")
 
-        edits = (
-            edits.dropna(subset=["date"])
-            .drop_duplicates(subset=["date"], keep="last")
+        edits = edits.dropna(subset=["date"]).drop_duplicates(
+            subset=["date"], keep="last"
         )
 
         daily = daily.merge(
@@ -121,9 +114,7 @@ def render_daily(filtered, store_id, product_id):
     )
 
     # Check which estimates can be displayed.
-    daily["has_reconstruction"] = (
-        daily["reconstructed_demand"].notna()
-    )
+    daily["has_reconstruction"] = daily["reconstructed_demand"].notna()
 
     daily["has_recovery"] = (
         daily["has_reconstruction"]
@@ -135,8 +126,7 @@ def render_daily(filtered, store_id, product_id):
         daily["has_recovery"]
         & daily["stockout_estimate"].ge(0)
         & np.isclose(
-            daily["demand_observed"]
-            + daily["stockout_estimate"],
+            daily["demand_observed"] + daily["stockout_estimate"],
             daily["reconstructed_demand"],
             rtol=1e-4,
             atol=1e-6,
@@ -151,9 +141,7 @@ def render_daily(filtered, store_id, product_id):
         "date",
     ].nunique()
 
-    recorded_total = daily["demand_observed"].sum(
-        min_count=1
-    )
+    recorded_total = daily["demand_observed"].sum(min_count=1)
 
     valid_recovery = daily.loc[
         daily["can_stack_recovery"],
@@ -166,21 +154,13 @@ def render_daily(filtered, store_id, product_id):
 
     col1.metric(
         "Recorded Sales",
-        (
-            f"{recorded_total:.2f}"
-            if pd.notna(recorded_total)
-            else "N/A"
-        ),
+        (f"{recorded_total:.2f}" if pd.notna(recorded_total) else "N/A"),
         help="Total recorded sales for the selected dates.",
     )
 
     col2.metric(
         "Stockout Estimate (Available Days)",
-        (
-            f"+{recovered_total:.2f}"
-            if pd.notna(recovered_total)
-            else "N/A"
-        ),
+        (f"+{recovered_total:.2f}" if pd.notna(recovered_total) else "N/A"),
         help="Additional estimated demand on days with valid recovery data.",
     )
 
@@ -191,10 +171,7 @@ def render_daily(filtered, store_id, product_id):
     )
 
     # Warn only when recovery totals are inconsistent.
-    if (
-        daily["has_recovery"]
-        & ~daily["can_stack_recovery"]
-    ).any():
+    if (daily["has_recovery"] & ~daily["can_stack_recovery"]).any():
         st.warning(
             "Some recovered values do not match their "
             "reconstructed totals. Those additional-demand "
@@ -228,16 +205,11 @@ def render_daily(filtered, store_id, product_id):
                 y=daily["demand_observed"],
                 name="Recorded Sales",
                 marker_color="rgba(92, 126, 224, 0.48)",
-                hovertemplate=(
-                    "Recorded sales: %{y:.3f}"
-                    "<extra></extra>"
-                ),
+                hovertemplate=("Recorded sales: %{y:.3f}<extra></extra>"),
             )
         )
 
-        recovered = daily.loc[
-            daily["can_stack_recovery"]
-        ]
+        recovered = daily.loc[daily["can_stack_recovery"]]
 
         if not recovered.empty:
             fig.add_trace(
@@ -248,8 +220,7 @@ def render_daily(filtered, store_id, product_id):
                     name="Estimated Stockout Demand",
                     marker_color="rgba(73, 164, 129, 0.65)",
                     hovertemplate=(
-                        "Estimated additional demand: %{y:.3f}"
-                        "<extra></extra>"
+                        "Estimated additional demand: %{y:.3f}<extra></extra>"
                     ),
                 )
             )
@@ -267,10 +238,7 @@ def render_daily(filtered, store_id, product_id):
                 },
                 marker={"size": 6},
                 connectgaps=False,
-                hovertemplate=(
-                    "Recorded sales: %{y:.3f}"
-                    "<extra></extra>"
-                ),
+                hovertemplate=("Recorded sales: %{y:.3f}<extra></extra>"),
             )
         )
 
@@ -279,11 +247,7 @@ def render_daily(filtered, store_id, product_id):
         [
             [
                 _display_value(row.demand_observed),
-                _display_value(
-                    row.stockout_estimate
-                    if row.has_recovery
-                    else np.nan
-                ),
+                _display_value(row.stockout_estimate if row.has_recovery else np.nan),
             ]
             for row in daily.itertuples()
         ],
@@ -314,9 +278,7 @@ def render_daily(filtered, store_id, product_id):
 
     # Saved manual demand corrections.
     if show_edits:
-        changed = daily.loc[
-            daily["planner_demand"].notna()
-        ]
+        changed = daily.loc[daily["planner_demand"].notna()]
 
         if not changed.empty:
             fig.add_trace(
@@ -334,19 +296,12 @@ def render_daily(filtered, store_id, product_id):
                             "width": 1.5,
                         },
                     },
-                    hovertemplate=(
-                        "Manual demand correction: %{y:.3f}"
-                        "<extra></extra>"
-                    ),
+                    hovertemplate=("Manual demand correction: %{y:.3f}<extra></extra>"),
                 )
             )
 
     # Adaptive date labels.
-    dates = (
-        daily["date"]
-        .drop_duplicates()
-        .sort_values()
-    )
+    dates = daily["date"].drop_duplicates().sort_values()
 
     if n_days <= 14:
         step = 1
@@ -411,11 +366,7 @@ def render_daily(filtered, store_id, product_id):
         selection_mode="points",
     )
 
-    selected_points = (
-        event.selection.points
-        if event is not None
-        else []
-    )
+    selected_points = event.selection.points if event is not None else []
 
     if selected_points:
         selected_date = pd.to_datetime(
@@ -430,12 +381,8 @@ def render_daily(filtered, store_id, product_id):
                 key="edit_selected_demand_day",
                 type="primary",
             ):
-                st.session_state[
-                    "correction_target_date"
-                ] = selected_date.date()
+                st.session_state["correction_target_date"] = selected_date.date()
 
-                st.session_state[
-                    "dashboard_tabs"
-                ] = "Data Correction"
+                st.session_state["dashboard_tabs"] = "Data Correction"
 
                 st.rerun()

@@ -1,4 +1,3 @@
-
 """Planner-friendly hourly demand chart."""
 
 from datetime import timedelta
@@ -7,9 +6,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-
 from config import DLINEAR_PATH, PROJECT_ROOT
-
 
 # Original dataset containing recorded hourly sales
 RAW_HOURLY_PATH = PROJECT_ROOT / "data" / "data" / "train.parquet"
@@ -32,9 +29,7 @@ def load_hourly_data(path, selected_day, file_modified):
 
 # Load recorded hourly sales for the selected product and day
 @st.cache_data(show_spinner=False, max_entries=20)
-def load_recorded_sales(
-    path, selected_day, store_id, product_id, file_modified
-):
+def load_recorded_sales(path, selected_day, store_id, product_id, file_modified):
     return pd.read_parquet(
         path,
         columns=[
@@ -54,11 +49,7 @@ def load_recorded_sales(
 
 # Match store and product IDs
 def matching_ids(values, selected_id):
-    values = (
-        values.astype("string")
-        .str.strip()
-        .str.replace(r"\.0+$", "", regex=True)
-    )
+    values = values.astype("string").str.strip().str.replace(r"\.0+$", "", regex=True)
 
     selected = str(selected_id).strip()
 
@@ -87,7 +78,9 @@ def render_hourly(filtered, store_id, product_id):
         pd.to_datetime(
             filtered["date"],
             errors="coerce",
-        ).dt.date.dropna().unique()
+        )
+        .dt.date.dropna()
+        .unique()
     )
 
     if not available_days:
@@ -152,18 +145,12 @@ def render_hourly(filtered, store_id, product_id):
                             np.nan,
                         )
                     else:
-                        st.warning(
-                            "Unexpected hourly stock-status values."
-                        )
+                        st.warning("Unexpected hourly stock-status values.")
                 else:
-                    st.warning(
-                        "Original hourly arrays do not contain 24 values."
-                    )
+                    st.warning("Original hourly arrays do not contain 24 values.")
 
         except Exception as error:
-            st.warning(
-                f"Unable to load recorded hourly sales: {error}"
-            )
+            st.warning(f"Unable to load recorded hourly sales: {error}")
 
     # Prepare model-estimated stockout demand
     hourly = pd.DataFrame(
@@ -184,9 +171,7 @@ def render_hourly(filtered, store_id, product_id):
             )
 
         except Exception as error:
-            st.warning(
-                f"Unable to load hourly estimates: {error}"
-            )
+            st.warning(f"Unable to load hourly estimates: {error}")
             model_data = pd.DataFrame()
 
         if not model_data.empty:
@@ -200,10 +185,7 @@ def render_hourly(filtered, store_id, product_id):
             missing = required - set(model_data.columns)
 
             if missing:
-                st.error(
-                    "Missing hourly columns: "
-                    + ", ".join(sorted(missing))
-                )
+                st.error("Missing hourly columns: " + ", ".join(sorted(missing)))
                 return
 
             # Match selected store and product
@@ -245,9 +227,7 @@ def render_hourly(filtered, store_id, product_id):
             ).copy()
 
             if not model_data.empty:
-                model_data["hour"] = (
-                    model_data["datetime"].dt.hour
-                )
+                model_data["hour"] = model_data["datetime"].dt.hour
 
                 # Find available uncertainty columns
                 lower_column = find_column(
@@ -284,9 +264,7 @@ def render_hourly(filtered, store_id, product_id):
                     "lower",
                     "upper",
                 ]:
-                    model_data[column] = (
-                        model_data[column].clip(lower=0)
-                    )
+                    model_data[column] = model_data[column].clip(lower=0)
 
                 # Keep the latest estimate for duplicate hours
                 model_data = model_data.sort_values("datetime")
@@ -311,9 +289,7 @@ def render_hourly(filtered, store_id, product_id):
                         ]
                     )
 
-                    mismatched = ~model_data["hour"].isin(
-                        stockout_hours
-                    )
+                    mismatched = ~model_data["hour"].isin(stockout_hours)
 
                     if mismatched.any():
                         st.warning(
@@ -322,9 +298,7 @@ def render_hourly(filtered, store_id, product_id):
                             "Those estimates are excluded."
                         )
 
-                        model_data = model_data[
-                            ~mismatched
-                        ].copy()
+                        model_data = model_data[~mismatched].copy()
 
                 hourly = model_data[
                     [
@@ -361,11 +335,7 @@ def render_hourly(filtered, store_id, product_id):
     with col1:
         st.metric(
             "Recorded Sales",
-            (
-                f"{total_recorded:.2f}"
-                if recorded_hours
-                else "—"
-            ),
+            (f"{total_recorded:.2f}" if recorded_hours else "—"),
             help="Total recorded sales during in-stock hours.",
         )
 
@@ -406,9 +376,7 @@ def render_hourly(filtered, store_id, product_id):
 
     # Blue bars for actual in-stock sales
     if has_raw_data:
-        recorded = hours[
-            hours["actual_sales"].notna()
-        ].copy()
+        recorded = hours[hours["actual_sales"].notna()].copy()
 
         fig.add_trace(
             go.Bar(
@@ -420,11 +388,7 @@ def render_hourly(filtered, store_id, product_id):
                     "line": {"width": 0},
                 },
                 width=0.65,
-                hovertemplate=(
-                    "%{x}:00"
-                    "<br>Recorded: %{y:.3f}"
-                    "<extra></extra>"
-                ),
+                hovertemplate=("%{x}:00<br>Recorded: %{y:.3f}<extra></extra>"),
             )
         )
 
@@ -440,11 +404,7 @@ def render_hourly(filtered, store_id, product_id):
                     "line": {"width": 0},
                 },
                 width=0.65,
-                hovertemplate=(
-                    "%{x}:00"
-                    "<br>Estimated: %{y:.3f}"
-                    "<extra></extra>"
-                ),
+                hovertemplate=("%{x}:00<br>Estimated: %{y:.3f}<extra></extra>"),
             )
         )
 
@@ -452,13 +412,9 @@ def render_hourly(filtered, store_id, product_id):
     if show_uncertainty and has_uncertainty:
         bounds = hourly[valid_bounds].copy()
 
-        upper_error = (
-            bounds["upper"] - bounds["estimated_demand"]
-        ).to_numpy()
+        upper_error = (bounds["upper"] - bounds["estimated_demand"]).to_numpy()
 
-        lower_error = (
-            bounds["estimated_demand"] - bounds["lower"]
-        ).to_numpy()
+        lower_error = (bounds["estimated_demand"] - bounds["lower"]).to_numpy()
 
         fig.add_trace(
             go.Scatter(
@@ -507,10 +463,7 @@ def render_hourly(filtered, store_id, product_id):
             "title": "Hour of Day",
             "tickmode": "array",
             "tickvals": list(range(24)),
-            "ticktext": [
-                f"{hour:02d}:00"
-                for hour in range(24)
-            ],
+            "ticktext": [f"{hour:02d}:00" for hour in range(24)],
             "range": [-0.7, 23.7],
             "tickangle": -45,
             "showgrid": False,
@@ -558,8 +511,7 @@ def render_hourly(filtered, store_id, product_id):
         )
     else:
         st.caption(
-            "Purple = estimated stockout demand. "
-            "Error bars = model uncertainty."
+            "Purple = estimated stockout demand. Error bars = model uncertainty."
         )
 
     if show_uncertainty and has_uncertainty:

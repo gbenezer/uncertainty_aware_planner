@@ -7,7 +7,6 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.dataset as ds
 import streamlit as st
-
 from config import BASELINE_HOURLY_PATH, DLINEAR_PATH
 
 
@@ -25,7 +24,9 @@ def _read_selected_hours(path, file_mtime, store_id, product_id, start_date, end
     """Read only one store-product over the selected calendar dates."""
     dataset = ds.dataset(path, format="parquet")
     schema = dataset.schema
-    if not {"store_id", "product_id", "datetime", "estimated_demand"}.issubset(schema.names):
+    if not {"store_id", "product_id", "datetime", "estimated_demand"}.issubset(
+        schema.names
+    ):
         raise ValueError(f"Missing required hourly columns in {path}")
 
     start = pd.Timestamp(start_date).to_pydatetime()
@@ -55,8 +56,12 @@ def _load(path, store_id, product_id, start_date, end_date):
     if not path.is_file():
         return pd.DataFrame()
     return _read_selected_hours(
-        str(path), path.stat().st_mtime_ns, str(store_id), str(product_id),
-        str(start_date), str(end_date)
+        str(path),
+        path.stat().st_mtime_ns,
+        str(store_id),
+        str(product_id),
+        str(start_date),
+        str(end_date),
     )
 
 
@@ -81,5 +86,7 @@ def load_dlinear_daily(store_id, product_id, start_date, end_date):
         distinct_hours=("datetime", "nunique"),
     )
     # Keep partial-day sums visible, but clearly flag their incomplete coverage.
-    daily["complete_day"] = (daily["valid_hours"] == 24) & (daily["distinct_hours"] == 24)
+    daily["complete_day"] = (daily["valid_hours"] == 24) & (
+        daily["distinct_hours"] == 24
+    )
     return daily[["date", "dlinear_estimated", "valid_hours", "complete_day"]]
