@@ -228,7 +228,8 @@ data/processed/splits.parquet
 data/processed/splits.parquet.manifest.json
 data/raw/DATA_VERSION.json
 data/*.lock
-data/processed/imputed_hourly/imp-dlinear-quantile-42.parquet
+data/processed/imputed_hourly/*.parquet
+data/processed/demand_daily/*.parquet
 
 # ignoring some intermediate model file directories
 results/imputation/checkpoints/dlinear_quantile_median/training/*
