@@ -1,0 +1,154 @@
+{
+  "run_id": "fc-dlinear-quantile-ma15-42",
+  "model_id": "fc-dlinear-quantile-ma15",
+  "architecture": "dlinear_quantile",
+  "seed": 42,
+  "fold": null,
+  "eval_parts": [
+    "calib",
+    "test"
+  ],
+  "demand_daily": "data/processed/demand_daily/imp-dlinear-quantile-42.parquet",
+  "demand_daily_sha256": "7d717e9a901f9be96dee2939512f4f90e9634dab6dc0cad7ffdf75ba23d67619",
+  "imputation_run_id": "imp-dlinear-quantile-42",
+  "git_commit": "dc8ed64351e1caef72c61d21c08c3b23c15bf973",
+  "git_state": "dc8ed64351e1caef72c61d21c08c3b23c15bf973",
+  "model_config": {
+    "architecture": "dlinear_quantile",
+    "model_id": "fc-dlinear-quantile-ma15",
+    "data_config": "configs/data.yaml",
+    "quantiles": [
+      0.025,
+      0.5,
+      0.975
+    ],
+    "model": {
+      "moving_avg": 15,
+      "individual": false,
+      "learning_rate": 0.001,
+      "weight_decay": 0.0001
+    },
+    "trainer": {
+      "max_epochs": 6,
+      "accelerator": "auto",
+      "devices": 1,
+      "limit_train_batches": null
+    },
+    "dataloader": {
+      "batch_size": 1024,
+      "num_workers": 0
+    },
+    "output_dir": "data/processed/forecast",
+    "run_dir": "data/runs/forecasting",
+    "smoke": {
+      "output_dir": "data/processed/forecast_smoke",
+      "run_dir": "data/runs/forecasting_smoke",
+      "trainer": {
+        "max_epochs": 1,
+        "accelerator": "cpu",
+        "limit_train_batches": 2,
+        "limit_predict_batches": 2
+      },
+      "dataloader": {
+        "batch_size": 32,
+        "num_workers": 0
+      }
+    },
+    "config_path": "configs/forecasting_models/dlinear_forecasting_quantile_ma15.yaml"
+  },
+  "splits": {
+    "final": {
+      "train": [
+        "2024-03-28",
+        "2024-06-18"
+      ],
+      "calib": [
+        "2024-06-19",
+        "2024-06-25"
+      ],
+      "test": [
+        "2024-06-26",
+        "2024-07-02"
+      ]
+    },
+    "folds": {
+      "train_days": 28,
+      "val_days": 28,
+      "cutoff_seed": 6170,
+      "cutoffs": [
+        "2024-04-29",
+        "2024-05-02",
+        "2024-05-06",
+        "2024-05-08",
+        "2024-05-09",
+        "2024-05-13"
+      ]
+    }
+  },
+  "dataset_spec": {
+    "time_idx": "time_idx",
+    "target": "demand_total",
+    "group_ids": [
+      "store_id",
+      "product_id"
+    ],
+    "min_encoder_length": 70,
+    "max_encoder_length": 70,
+    "min_prediction_length": 7,
+    "max_prediction_length": 7,
+    "static_categoricals": [
+      "city_id",
+      "store_id",
+      "management_group_id",
+      "first_category_id",
+      "second_category_id",
+      "third_category_id",
+      "product_id"
+    ],
+    "time_varying_known_categoricals": [
+      "day_of_week",
+      "holiday_flag",
+      "activity_flag"
+    ],
+    "time_varying_known_reals": [
+      "time_idx",
+      "discount",
+      "precpt",
+      "avg_temperature",
+      "avg_humidity",
+      "avg_wind_level"
+    ],
+    "time_varying_unknown_reals": [
+      "demand_total"
+    ],
+    "add_relative_time_idx": true,
+    "add_encoder_length": true,
+    "allow_missing_timesteps": true,
+    "target_normalizer": null
+  },
+  "n_train_samples": 350000,
+  "checkpoint": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/runs/forecasting/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final/dlinear_quantile.pt",
+  "versions": {
+    "python": "3.12.3",
+    "torch": "2.8.0+cu128"
+  },
+  "device": "Tesla V100-SXM2-32GB",
+  "outputs": {
+    "calib": {
+      "table": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/processed/forecast/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_calib.parquet",
+      "n_eval_samples": 50000,
+      "n_rows": 350000,
+      "quantile_crossing_rate": 0.0,
+      "negative_clip_rate": 0.09495333333333333
+    },
+    "test": {
+      "table": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/processed/forecast/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_test.parquet",
+      "n_eval_samples": 50000,
+      "n_rows": 350000,
+      "quantile_crossing_rate": 0.0,
+      "negative_clip_rate": 0.07985809523809524
+    }
+  },
+  "finished_at": "2026-12-06T03:52:04.979409+00:00",
+  "wall_seconds": 1164.1
+}
