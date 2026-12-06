@@ -9,9 +9,7 @@ from uncertainty_aware_planner.data.helper_functions import (
 IMPUTED_PARQUET = (
     Path("data") / "processed" / "imputed_hourly" / "imp-dlinear-quantile-42.parquet"
 )
-SERIES_HOURLY_PATH = (
-    Path("data") / "hf_cache" / "series_hourly.parquet" 
-)
+SERIES_HOURLY_PATH = Path("data") / "hf_cache" / "series_hourly.parquet"
 
 print("getting the hourly series")
 # series_hourly_df = get_series_hourly()
