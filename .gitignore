@@ -230,6 +230,7 @@ data/raw/DATA_VERSION.json
 data/*.lock
 data/processed/imputed_hourly/*.parquet
 data/processed/demand_daily/*.parquet
+data/processed/demand_daily/*.parquet.manifest.json
 
 # ignoring some intermediate model file directories
 results/imputation/checkpoints/dlinear_quantile_median/training/*
