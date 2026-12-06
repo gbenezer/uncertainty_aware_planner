@@ -2,6 +2,7 @@
 # retrieved 30Oct2026
 
 import random
+
 import numpy as np
 import pandas as pd
 import torch
@@ -17,6 +18,7 @@ def set_seed(seed_value=1024):
     torch.cuda.manual_seed(seed_value)
     torch.cuda.manual_seed_all(seed_value)
     torch.backends.cudnn.deterministic = True
+<<<<<<< Updated upstream
     return
 
 
@@ -84,3 +86,5 @@ def _valid_day_rows(df: pd.DataFrame) -> pd.DataFrame:
     # filter based on the valid multi-index data (store-product-days)
     keys = pd.MultiIndex.from_frame(df[DAY_KEYS])
     return df[keys.isin(valid_days)]
+=======
+>>>>>>> Stashed changes

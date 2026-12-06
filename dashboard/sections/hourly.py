@@ -1,297 +1,569 @@
+
+"""Planner-friendly hourly demand chart."""
+
+from datetime import timedelta
+
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from config import HOURLY_PATH
+
+from config import DLINEAR_PATH, PROJECT_ROOT
 
 
-# Normalize store and product IDs
-def normalize_ids(values):
-    return values.astype("string").str.strip().str.replace(r"\.0+$", "", regex=True)
+# Original dataset containing recorded hourly sales
+RAW_HOURLY_PATH = PROJECT_ROOT / "data" / "data" / "train.parquet"
 
 
-# Load one day from the hourly Parquet file
-@st.cache_data(
-    show_spinner="Loading hourly demand...",
-    max_entries=3,
-)
-def load_hourly_data(path, modified_time, selected_date):
-    start = pd.Timestamp(selected_date)
-    end = start + pd.Timedelta(days=1)
+# Load model estimates for one day
+@st.cache_data(show_spinner=False, max_entries=5)
+def load_hourly_data(path, selected_day, file_modified):
+    start = pd.Timestamp(selected_day)
+    end = start + timedelta(days=1)
 
-    # Read only records from the selected day
-    data = pd.read_parquet(
+    return pd.read_parquet(
         path,
-        engine="pyarrow",
+        filters=[
+            ("datetime", ">=", start),
+            ("datetime", "<", end),
+        ],
+    )
+
+
+# Load recorded hourly sales for the selected product and day
+@st.cache_data(show_spinner=False, max_entries=20)
+def load_recorded_sales(
+    path, selected_day, store_id, product_id, file_modified
+):
+    return pd.read_parquet(
+        path,
         columns=[
             "store_id",
             "product_id",
-            "datetime",
-            "actual_demand",
-            "estimated_demand",
+            "dt",
+            "hours_sale",
+            "hours_stock_status",
         ],
         filters=[
-            ("datetime", ">=", start.to_pydatetime()),
-            ("datetime", "<", end.to_pydatetime()),
+            ("dt", "=", str(selected_day)),
+            ("store_id", "=", int(store_id)),
+            ("product_id", "=", int(product_id)),
         ],
     )
 
-    # Prepare timestamps
-    data["datetime"] = pd.to_datetime(
-        data["datetime"],
-        errors="coerce",
+
+# Match store and product IDs
+def matching_ids(values, selected_id):
+    values = (
+        values.astype("string")
+        .str.strip()
+        .str.replace(r"\.0+$", "", regex=True)
     )
 
-    data = data.dropna(subset=["datetime"])
+    selected = str(selected_id).strip()
 
-    # Normalize IDs
-    data["store_key"] = normalize_ids(data["store_id"])
+    return values == selected
 
-    data["product_key"] = normalize_ids(data["product_id"])
 
-    # Prepare recorded demand
-    data["actual_demand"] = pd.to_numeric(
-        data["actual_demand"],
-        errors="coerce",
+# Find an available quantile column
+def find_column(data, names):
+    return next(
+        (name for name in names if name in data.columns),
+        None,
     )
 
-    return data
 
-
-# Render hourly chart
+# Hourly demand view
 def render_hourly(filtered, store_id, product_id):
-    st.subheader("Hourly Product Demand")
+    st.subheader("Hourly Demand")
+    st.caption("Recorded sales and estimated stockout demand by hour.")
 
-    st.caption("View recorded hourly demand for one selected day, from 00:00 to 23:00.")
+    if filtered.empty or "date" not in filtered.columns:
+        st.info("No dates available for this product.")
+        return
 
-    # Available days from selected date window
-    available_dates = sorted(
+    # Select a day
+    available_days = sorted(
         pd.to_datetime(
             filtered["date"],
             errors="coerce",
-        )
-        .dropna()
-        .dt.date.unique()
-        .tolist()
+        ).dt.date.dropna().unique()
     )
 
-    if not available_dates:
-        st.info("No dates are available.")
+    if not available_days:
+        st.info("No valid dates available.")
         return
 
-    # Select one date
-    date_key = f"hourly_day_{store_id}_{product_id}"
-
-    current_date = st.session_state.get(date_key)
-
-    if current_date not in available_dates:
-        st.session_state[date_key] = available_dates[-1]
-
-    selected_date = st.selectbox(
-        "Select Day",
-        options=available_dates,
-        format_func=lambda date: date.strftime("%B %d, %Y"),
-        key=date_key,
+    selected_day = st.selectbox(
+        "Select a day",
+        options=available_days,
+        format_func=lambda day: day.strftime("%b %d, %Y"),
+        key="hourly_selected_day",
     )
 
-    # Verify hourly file
-    if not HOURLY_PATH.exists():
-        st.error(f"Hourly file not found: {HOURLY_PATH}")
-        return
+    # Prepare 24 hourly positions
+    hours = pd.DataFrame({"hour": range(24)})
+    hours["actual_sales"] = np.nan
+    hours["stock_status"] = np.nan
 
-    # Load selected date
-    try:
-        data = load_hourly_data(
-            str(HOURLY_PATH),
-            HOURLY_PATH.stat().st_mtime_ns,
-            selected_date,
-        )
+    # Load actual recorded sales
+    has_raw_data = False
 
-    except (
-        OSError,
-        ValueError,
-        TypeError,
-        KeyError,
-        ImportError,
-    ) as error:
-        st.error(f"Could not load hourly data: {error}")
-        return
-
-    # Check selected day's records
-    if data.empty:
-        st.info(f"No hourly records exist in the file for {selected_date:%B %d, %Y}.")
-        return
-
-    # Match selected store and product
-    selected = data.loc[
-        data["store_key"].eq(str(store_id)) & data["product_key"].eq(str(product_id))
-    ].copy()
-
-    # Explain missing product records
-    if selected.empty:
-        st.warning(
-            f"No hourly records were found for "
-            f"Store {store_id}, Product {product_id} "
-            f"on {selected_date:%B %d, %Y}."
-        )
-
-        with st.expander("Hourly data diagnostics"):
-            st.write(
-                "Total rows for this day:",
-                len(data),
+    if RAW_HOURLY_PATH.exists():
+        try:
+            raw = load_recorded_sales(
+                str(RAW_HOURLY_PATH),
+                selected_day,
+                store_id,
+                product_id,
+                RAW_HOURLY_PATH.stat().st_mtime_ns,
             )
 
-            store_rows = data.loc[data["store_key"].eq(str(store_id))]
+            if not raw.empty:
+                if len(raw) > 1:
+                    st.warning(
+                        "Multiple original records found for this day. "
+                        "Using the last record."
+                    )
 
-            st.write(
-                "Rows for the selected store:",
-                len(store_rows),
-            )
+                record = raw.iloc[-1]
 
-            st.write(
-                "Selected product:",
-                str(product_id),
-            )
-
-            if not store_rows.empty:
-                st.write(
-                    "Example product IDs available for this store:",
-                    store_rows["product_key"].dropna().unique()[:20].tolist(),
+                sales = np.asarray(
+                    record["hours_sale"],
+                    dtype=float,
                 )
 
+                status = np.asarray(
+                    record["hours_stock_status"],
+                    dtype=float,
+                )
+
+                if len(sales) == 24 and len(status) == 24:
+                    if np.isin(status, [0, 1]).all():
+                        has_raw_data = True
+
+                        # Status 0 means in stock
+                        hours["stock_status"] = status
+
+                        # Display actual sales only when in stock
+                        hours["actual_sales"] = np.where(
+                            status == 0,
+                            sales,
+                            np.nan,
+                        )
+                    else:
+                        st.warning(
+                            "Unexpected hourly stock-status values."
+                        )
+                else:
+                    st.warning(
+                        "Original hourly arrays do not contain 24 values."
+                    )
+
+        except Exception as error:
+            st.warning(
+                f"Unable to load recorded hourly sales: {error}"
+            )
+
+    # Prepare model-estimated stockout demand
+    hourly = pd.DataFrame(
+        columns=[
+            "hour",
+            "estimated_demand",
+            "lower",
+            "upper",
+        ]
+    )
+
+    if DLINEAR_PATH.exists():
+        try:
+            model_data = load_hourly_data(
+                str(DLINEAR_PATH),
+                selected_day,
+                DLINEAR_PATH.stat().st_mtime_ns,
+            )
+
+        except Exception as error:
+            st.warning(
+                f"Unable to load hourly estimates: {error}"
+            )
+            model_data = pd.DataFrame()
+
+        if not model_data.empty:
+            required = {
+                "datetime",
+                "store_id",
+                "product_id",
+                "estimated_demand",
+            }
+
+            missing = required - set(model_data.columns)
+
+            if missing:
+                st.error(
+                    "Missing hourly columns: "
+                    + ", ".join(sorted(missing))
+                )
+                return
+
+            # Match selected store and product
+            model_data = model_data[
+                matching_ids(
+                    model_data["store_id"],
+                    store_id,
+                )
+                & matching_ids(
+                    model_data["product_id"],
+                    product_id,
+                )
+            ].copy()
+
+            # Keep only model-flagged stockout hours
+            if "is_stockout" in model_data.columns:
+                stockout = (
+                    model_data["is_stockout"]
+                    .astype("string")
+                    .str.lower()
+                    .isin(["true", "1", "yes"])
+                )
+
+                model_data = model_data[stockout].copy()
+
+            # Convert timestamps and estimates
+            model_data["datetime"] = pd.to_datetime(
+                model_data["datetime"],
+                errors="coerce",
+            )
+
+            model_data["estimated_demand"] = pd.to_numeric(
+                model_data["estimated_demand"],
+                errors="coerce",
+            )
+
+            model_data = model_data.dropna(
+                subset=["datetime", "estimated_demand"]
+            ).copy()
+
+            if not model_data.empty:
+                model_data["hour"] = (
+                    model_data["datetime"].dt.hour
+                )
+
+                # Find available uncertainty columns
+                lower_column = find_column(
+                    model_data,
+                    ["q025", "lower", "quantile_0.025"],
+                )
+
+                upper_column = find_column(
+                    model_data,
+                    ["q975", "upper", "quantile_0.975"],
+                )
+
+                model_data["lower"] = (
+                    pd.to_numeric(
+                        model_data[lower_column],
+                        errors="coerce",
+                    )
+                    if lower_column
+                    else np.nan
+                )
+
+                model_data["upper"] = (
+                    pd.to_numeric(
+                        model_data[upper_column],
+                        errors="coerce",
+                    )
+                    if upper_column
+                    else np.nan
+                )
+
+                # Demand cannot be negative
+                for column in [
+                    "estimated_demand",
+                    "lower",
+                    "upper",
+                ]:
+                    model_data[column] = (
+                        model_data[column].clip(lower=0)
+                    )
+
+                # Keep the latest estimate for duplicate hours
+                model_data = model_data.sort_values("datetime")
+
+                if model_data["hour"].duplicated().any():
+                    st.warning(
+                        "Multiple estimates found for some hours. "
+                        "Showing the latest record for each hour."
+                    )
+
+                    model_data = model_data.drop_duplicates(
+                        subset=["hour"],
+                        keep="last",
+                    )
+
+                # Verify model hours against original stock status
+                if has_raw_data:
+                    stockout_hours = set(
+                        hours.loc[
+                            hours["stock_status"] == 1,
+                            "hour",
+                        ]
+                    )
+
+                    mismatched = ~model_data["hour"].isin(
+                        stockout_hours
+                    )
+
+                    if mismatched.any():
+                        st.warning(
+                            "Some model estimates do not match "
+                            "the original stockout hours. "
+                            "Those estimates are excluded."
+                        )
+
+                        model_data = model_data[
+                            ~mismatched
+                        ].copy()
+
+                hourly = model_data[
+                    [
+                        "hour",
+                        "estimated_demand",
+                        "lower",
+                        "upper",
+                    ]
+                ].sort_values("hour")
+
+    # Check whether either source has data
+    has_estimates = not hourly.empty
+
+    if not has_raw_data and not has_estimates:
+        st.info("No hourly demand data available for this day.")
         return
 
-    # Extract hour
-    selected["hour"] = selected["datetime"].dt.hour
+    if not has_raw_data:
+        st.info(
+            "Recorded hourly sales are unavailable for this day. "
+            "Showing available model estimates only."
+        )
 
-    # Aggregate recorded hourly demand
-    hourly_totals = selected.groupby("hour")["actual_demand"].sum(min_count=1)
+    # Calculate summary metrics
+    recorded_hours = hours["actual_sales"].notna().sum()
 
-    # Create 24-hour display
-    hourly = pd.DataFrame({"hour": range(24)})
+    total_recorded = hours["actual_sales"].sum()
+    total_estimated = hourly["estimated_demand"].sum()
+    hours_estimated = len(hourly)
 
-    hourly["Recorded Demand"] = hourly["hour"].map(hourly_totals)
-
-    hourly["hour_label"] = hourly["hour"].map(lambda hour: f"{hour:02d}:00")
-
-    # Check valid values
-    valid = hourly.dropna(subset=["Recorded Demand"])
-
-    if valid.empty:
-        st.info("Hourly records exist, but recorded demand values are missing.")
-        return
-
-    # Hourly metrics
+    # Display summary
     col1, col2, col3 = st.columns(3)
 
     with col1:
         st.metric(
-            "Hours With Data",
-            f"{len(valid)} / 24",
+            "Recorded Sales",
+            (
+                f"{total_recorded:.2f}"
+                if recorded_hours
+                else "—"
+            ),
+            help="Total recorded sales during in-stock hours.",
         )
 
     with col2:
         st.metric(
-            "Total Recorded Demand",
-            f"{valid['Recorded Demand'].sum():.2f}",
+            "Estimated Stockout Demand",
+            f"{total_estimated:.2f}" if has_estimates else "—",
+            help="Total model-estimated demand for stockout hours.",
         )
 
     with col3:
-        peak = valid.loc[valid["Recorded Demand"].idxmax()]
-
         st.metric(
-            "Peak Recorded Hour",
-            peak["hour_label"],
+            "Hours Estimated",
+            f"{hours_estimated}/24",
+            help="Stockout hours with valid model estimates.",
         )
+
+    # Check available uncertainty bounds
+    valid_bounds = (
+        hourly["lower"].notna()
+        & hourly["upper"].notna()
+        & (hourly["lower"] <= hourly["estimated_demand"])
+        & (hourly["estimated_demand"] <= hourly["upper"])
+    )
+
+    has_uncertainty = valid_bounds.any()
+
+    # Preserve uncertainty checkbox
+    show_uncertainty = st.checkbox(
+        "Show uncertainty range",
+        value=True,
+        disabled=not has_uncertainty,
+        key="hourly_show_uncertainty",
+    )
 
     # Create chart
     fig = go.Figure()
 
-    # Recorded demand bars
-    fig.add_trace(
-        go.Bar(
-            x=hourly["hour"],
-            y=hourly["Recorded Demand"],
-            name="Recorded Demand (Bars)",
-            marker_color="#93B9E8",
-            opacity=0.65,
-            hovertemplate=("Hour: %{x:02d}:00<br>Recorded: %{y:.2f}<extra></extra>"),
-        )
-    )
+    # Blue bars for actual in-stock sales
+    if has_raw_data:
+        recorded = hours[
+            hours["actual_sales"].notna()
+        ].copy()
 
-    # Recorded demand line
-    fig.add_trace(
-        go.Scatter(
-            x=hourly["hour"],
-            y=hourly["Recorded Demand"],
-            mode="lines+markers",
-            name="Recorded Demand (Line)",
-            connectgaps=False,
-            line={
-                "color": "#2563EB",
-                "width": 2.5,
-            },
-            marker={
-                "size": 7,
-            },
-            hovertemplate=("Hour: %{x:02d}:00<br>Recorded: %{y:.2f}<extra></extra>"),
+        fig.add_trace(
+            go.Bar(
+                x=recorded["hour"],
+                y=recorded["actual_sales"],
+                name="Recorded Sales",
+                marker={
+                    "color": "#4F82D9",
+                    "line": {"width": 0},
+                },
+                width=0.65,
+                hovertemplate=(
+                    "%{x}:00"
+                    "<br>Recorded: %{y:.3f}"
+                    "<extra></extra>"
+                ),
+            )
         )
-    )
 
-    # Chart styling
+    # Purple bars for estimated stockout demand
+    if has_estimates:
+        fig.add_trace(
+            go.Bar(
+                x=hourly["hour"],
+                y=hourly["estimated_demand"],
+                name="Estimated Demand",
+                marker={
+                    "color": "#8B5CF6",
+                    "line": {"width": 0},
+                },
+                width=0.65,
+                hovertemplate=(
+                    "%{x}:00"
+                    "<br>Estimated: %{y:.3f}"
+                    "<extra></extra>"
+                ),
+            )
+        )
+
+    # Add uncertainty error bars
+    if show_uncertainty and has_uncertainty:
+        bounds = hourly[valid_bounds].copy()
+
+        upper_error = (
+            bounds["upper"] - bounds["estimated_demand"]
+        ).to_numpy()
+
+        lower_error = (
+            bounds["estimated_demand"] - bounds["lower"]
+        ).to_numpy()
+
+        fig.add_trace(
+            go.Scatter(
+                x=bounds["hour"],
+                y=bounds["estimated_demand"],
+                mode="markers",
+                name="Uncertainty Range",
+                marker={
+                    "size": 5,
+                    "color": "#6D28D9",
+                },
+                error_y={
+                    "type": "data",
+                    "symmetric": False,
+                    "array": upper_error,
+                    "arrayminus": lower_error,
+                    "visible": True,
+                    "color": "#6D28D9",
+                    "thickness": 1.7,
+                    "width": 5,
+                },
+                customdata=np.column_stack(
+                    [
+                        bounds["lower"].to_numpy(),
+                        bounds["upper"].to_numpy(),
+                    ]
+                ),
+                hovertemplate=(
+                    "%{x}:00"
+                    "<br>Estimated: %{y:.3f}"
+                    "<br>Lower: %{customdata[0]:.3f}"
+                    "<br>Upper: %{customdata[1]:.3f}"
+                    "<extra></extra>"
+                ),
+            )
+        )
+
+    # Preserve existing chart styling
     fig.update_layout(
-        height=460,
-        bargap=0.25,
-        hovermode="x unified",
-        plot_bgcolor="white",
-        paper_bgcolor="white",
-        margin={
-            "l": 20,
-            "r": 15,
-            "t": 15,
-            "b": 90,
+        height=450,
+        template="plotly_white",
+        hovermode="closest",
+        barmode="overlay",
+        bargap=0.3,
+        xaxis={
+            "title": "Hour of Day",
+            "tickmode": "array",
+            "tickvals": list(range(24)),
+            "ticktext": [
+                f"{hour:02d}:00"
+                for hour in range(24)
+            ],
+            "range": [-0.7, 23.7],
+            "tickangle": -45,
+            "showgrid": False,
+            "fixedrange": False,
         },
-        xaxis_title="Hour of Day",
-        yaxis_title="Hourly Recorded Demand",
+        yaxis={
+            "title": "Demand (scaled units)",
+            "rangemode": "tozero",
+            "gridcolor": "#EEF0F4",
+            "zeroline": True,
+            "zerolinecolor": "#DDE2E9",
+        },
         legend={
             "orientation": "h",
-            "y": -0.3,
+            "y": 1.13,
             "x": 0,
         },
-        font={
-            "size": 12,
-            "color": "#475569",
+        margin={
+            "l": 20,
+            "r": 20,
+            "t": 45,
+            "b": 25,
         },
+        plot_bgcolor="white",
+        paper_bgcolor="white",
     )
 
-    # Show all 24 hours
-    fig.update_xaxes(
-        tickmode="array",
-        tickvals=list(range(24)),
-        ticktext=[f"{hour:02d}:00" for hour in range(24)],
-        tickangle=-45,
-        tickfont={"size": 10},
-        range=[-0.6, 23.6],
-        showgrid=False,
-    )
-
-    fig.update_yaxes(
-        rangemode="tozero",
-        gridcolor="#E9EEF5",
-        zeroline=False,
-    )
-
-    # Display chart
     st.plotly_chart(
         fig,
         use_container_width=True,
         key="hourly_demand_chart",
     )
 
-    st.caption("Missing hours are left blank rather than treated as zero demand.")
+    # Explain the chart briefly
+    if has_raw_data and has_estimates:
+        st.caption(
+            "Blue = recorded sales. "
+            "Purple = estimated stockout demand. "
+            "Error bars = model uncertainty."
+        )
+    elif has_raw_data:
+        st.caption(
+            "Blue = recorded sales during in-stock hours. "
+            "Stockout estimates are unavailable."
+        )
+    else:
+        st.caption(
+            "Purple = estimated stockout demand. "
+            "Error bars = model uncertainty."
+        )
 
-    st.info(
-        "This chart displays recorded demand "
-        "from the no-recovery hourly dataset. "
-        "Daily manual corrections are not "
-        "automatically applied to hourly data."
-    )
+    if show_uncertainty and has_uncertainty:
+        st.caption(
+            "Uncertainty ranges are model quantiles, "
+            "not conformal-calibrated intervals."
+        )

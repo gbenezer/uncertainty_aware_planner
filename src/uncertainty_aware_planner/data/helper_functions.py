@@ -1,4 +1,3 @@
-# file to store developer-friendly helper functions
 from typing import Optional, Union, Literal
 from pathlib import Path
 import datetime
@@ -11,8 +10,6 @@ from uncertainty_aware_planner.utils.constants import (
     DAY_KEYS,
     SERIES_KEYS,
 )
-
-
 def _hidden_hours(dataset, index):
     """Positions and ground-truth columns for every hidden hour a sample owns."""
 

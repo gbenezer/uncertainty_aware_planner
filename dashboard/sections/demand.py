@@ -1,475 +1,441 @@
+
+"""Planner-friendly daily demand chart and hourly stockout detail."""
+
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from config import RECOVERED_PATH
-from models import get_model_output
-from overrides import load_overrides
+
+from reconstruction import daily_reconstruction, saved_corrections
 from sections.hourly import render_hourly
 
 
-# Handle selected chart point
-def on_demand_selection():
-    chart_state = st.session_state.get("demand_chart")
+# Switch between daily and hourly demand.
+def render_demand(filtered, store_id, product_id):
+    view = st.segmented_control(
+        "Demand View",
+        ["Daily", "Hourly"],
+        default="Daily",
+        key="demand_frequency",
+    )
 
-    if not chart_state:
+    if view == "Hourly":
+        render_hourly(filtered, store_id, product_id)
         return
 
-    points = chart_state.get("selection", {}).get("points", [])
-
-    if not points:
-        st.session_state.pop(
-            "selected_demand_date",
-            None,
-        )
-        return
-
-    selected_date = pd.to_datetime(
-        points[0].get("x"),
-        errors="coerce",
-    )
-
-    if pd.notna(selected_date):
-        st.session_state["selected_demand_date"] = selected_date.date().isoformat()
+    render_daily(filtered, store_id, product_id)
 
 
-# Open correction form for selected date
-def go_to_correction():
-    date = st.session_state.get("selected_demand_date")
-
-    if date:
-        st.session_state["correction_target_date"] = date
-
-        st.session_state["dashboard_tabs"] = "Data Correction"
+# Format missing values clearly.
+def _display_value(value):
+    return f"{value:.3f}" if pd.notna(value) else "Unavailable"
 
 
-# Load latest correction per date
-def get_saved_corrections(store_id, product_id):
-    empty = pd.DataFrame(columns=["date", "new_value"])
-
-    overrides = load_overrides()
-
-    if overrides.empty:
-        return empty
-
-    # Filter selected store and product
-    corrections = overrides.loc[
-        overrides["store_id"].astype(str).eq(str(store_id))
-        & overrides["product_id"].astype(str).eq(str(product_id))
-    ].copy()
-
-    if corrections.empty:
-        return empty
-
-    corrections["date"] = pd.to_datetime(
-        corrections["date"],
-        errors="coerce",
-    ).dt.normalize()
-
-    corrections["new_value"] = pd.to_numeric(
-        corrections["new_value"],
-        errors="coerce",
-    )
-
-    corrections["timestamp"] = pd.to_datetime(
-        corrections["timestamp"],
-        errors="coerce",
-        utc=True,
-    )
-
-    # Keep latest entry for each date
-    corrections = corrections.dropna(subset=["date"])
-
-    corrections = corrections.sort_values(
-        "timestamp",
-        kind="stable",
-        na_position="first",
-    ).drop_duplicates(
-        "date",
-        keep="last",
-    )
-
-    # Keep confirmed corrections
-    confirmed = (
-        corrections["corrected"].astype(str).str.lower().isin(["true", "1", "yes"])
-    )
-
-    return corrections.loc[
-        confirmed & corrections["new_value"].notna(),
-        ["date", "new_value"],
-    ]
-
-
-# Render daily demand chart
+# Show daily demand and manual corrections.
 def render_daily(filtered, store_id, product_id):
-    st.subheader("Daily Product Demand")
+    st.subheader("Daily Demand Overview")
 
-    st.caption("Recorded demand, model-imputed demand, and saved planner corrections.")
-
-    # Prepare recorded demand
-    chart_data = filtered[["date", "demand_observed"]].copy()
-
-    chart_data["date"] = pd.to_datetime(
-        chart_data["date"],
-        errors="coerce",
-    ).dt.normalize()
-
-    chart_data["Recorded Demand"] = pd.to_numeric(
-        chart_data["demand_observed"],
-        errors="coerce",
-    )
-
-    chart_data = chart_data.dropna(subset=["date"]).sort_values("date")
-
-    if chart_data.empty:
-        st.info("No demand records are available for this period.")
+    if filtered.empty:
+        st.info("No daily records for the selected product and dates.")
         return
 
-    # Load manual corrections
-    try:
-        corrections = get_saved_corrections(
-            store_id,
-            product_id,
-        )
-
-    except (
-        OSError,
-        KeyError,
-        ValueError,
-        pd.errors.ParserError,
-    ) as error:
-        st.warning(f"Could not load corrections: {error}")
-
-        corrections = pd.DataFrame(columns=["date", "new_value"])
-
-    # Merge corrections
-    chart_data = chart_data.merge(
-        corrections.rename(columns={"new_value": "saved_correction"}),
-        on="date",
-        how="left",
-        validate="many_to_one",
-    )
-
-    chart_data["is_corrected"] = chart_data["saved_correction"].notna()
-
-    chart_data["Corrected Demand"] = chart_data["saved_correction"].combine_first(
-        chart_data["Recorded Demand"]
-    )
-
-    corrected_rows = chart_data.loc[chart_data["is_corrected"]]
-
-    # Load model-imputed demand
-    recovered, recovered_error = get_model_output(
-        RECOVERED_PATH,
-        [
-            "store_id",
-            "product_id",
-            "date",
-            "recovered_demand",
-        ],
+    # Load reconstructed demand.
+    daily, error = daily_reconstruction(
+        filtered,
         store_id,
         product_id,
     )
 
-    imputed_available = False
+    if error:
+        st.warning(error)
 
-    if recovered is not None:
-        recovered = recovered.copy()
+    if daily is None or daily.empty:
+        st.info("No daily demand data is available.")
+        return
 
-        recovered["date"] = pd.to_datetime(
-            recovered["date"],
+    daily = daily.copy()
+
+    daily["date"] = pd.to_datetime(
+        daily["date"],
+        errors="coerce",
+    ).dt.normalize()
+
+    daily = (
+        daily.dropna(subset=["date"])
+        .sort_values("date")
+        .reset_index(drop=True)
+    )
+
+    if daily.empty:
+        st.info("No valid daily dates are available.")
+        return
+
+    for column in (
+        "demand_observed",
+        "stockout_estimate",
+        "reconstructed_demand",
+    ):
+        if column not in daily.columns:
+            daily[column] = np.nan
+
+        daily[column] = pd.to_numeric(
+            daily[column],
+            errors="coerce",
+        ).astype("float64")
+
+    # Load saved manual corrections.
+    edits = saved_corrections(store_id, product_id)
+
+    if edits is not None and not edits.empty:
+        edits = edits[["date", "new_value"]].copy()
+
+        edits["date"] = pd.to_datetime(
+            edits["date"],
             errors="coerce",
         ).dt.normalize()
 
-        recovered["recovered_demand"] = pd.to_numeric(
-            recovered["recovered_demand"],
+        edits["new_value"] = pd.to_numeric(
+            edits["new_value"],
             errors="coerce",
+        ).astype("float64")
+
+        edits = (
+            edits.dropna(subset=["date"])
+            .drop_duplicates(subset=["date"], keep="last")
         )
 
-        recovered = recovered.dropna(
-            subset=[
-                "date",
-                "recovered_demand",
-            ]
-        )
-
-        recovered = recovered.drop_duplicates(
-            "date",
-            keep="last",
-        )
-
-        chart_data = chart_data.merge(
-            recovered[["date", "recovered_demand"]].rename(
-                columns={"recovered_demand": "Imputed Demand"}
-            ),
+        daily = daily.merge(
+            edits,
             on="date",
             how="left",
-            validate="many_to_one",
         )
+    else:
+        daily["new_value"] = np.nan
 
-        imputed_available = chart_data["Imputed Demand"].notna().any()
+    daily["planner_demand"] = daily["new_value"]
 
-    # Daily chart controls
-    c1, c2 = st.columns(2)
-
-    with c1:
-        chart_view = st.radio(
-            "Chart view",
-            ["Bars + Lines", "Lines Only"],
-            horizontal=True,
-            key="demand_chart_view",
-        )
-
-    with c2:
-        show_corrections = st.checkbox(
-            "Show manual corrections",
-            value=True,
-            key="show_demand_corrections",
-        )
-
-    # Reset selection if context changes
-    selection_context = (
-        str(store_id),
-        str(product_id),
-        str(chart_data["date"].min()),
-        str(chart_data["date"].max()),
+    daily["effective_demand"] = (
+        daily["planner_demand"]
+        .combine_first(daily["reconstructed_demand"])
+        .combine_first(daily["demand_observed"])
     )
 
-    if st.session_state.get("demand_selection_context") != selection_context:
-        st.session_state["demand_selection_context"] = selection_context
+    # Check which estimates can be displayed.
+    daily["has_reconstruction"] = (
+        daily["reconstructed_demand"].notna()
+    )
 
-        st.session_state.pop(
-            "selected_demand_date",
-            None,
+    daily["has_recovery"] = (
+        daily["has_reconstruction"]
+        & daily["demand_observed"].notna()
+        & daily["stockout_estimate"].notna()
+    )
+
+    daily["can_stack_recovery"] = (
+        daily["has_recovery"]
+        & daily["stockout_estimate"].ge(0)
+        & np.isclose(
+            daily["demand_observed"]
+            + daily["stockout_estimate"],
+            daily["reconstructed_demand"],
+            rtol=1e-4,
+            atol=1e-6,
+        )
+    )
+
+    # Summary metrics.
+    n_days = daily["date"].nunique()
+
+    reconstructed_days = daily.loc[
+        daily["has_reconstruction"],
+        "date",
+    ].nunique()
+
+    recorded_total = daily["demand_observed"].sum(
+        min_count=1
+    )
+
+    valid_recovery = daily.loc[
+        daily["can_stack_recovery"],
+        "stockout_estimate",
+    ]
+
+    recovered_total = valid_recovery.sum(min_count=1)
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Recorded Sales",
+        (
+            f"{recorded_total:.2f}"
+            if pd.notna(recorded_total)
+            else "N/A"
+        ),
+        help="Total recorded sales for the selected dates.",
+    )
+
+    col2.metric(
+        "Stockout Estimate (Available Days)",
+        (
+            f"+{recovered_total:.2f}"
+            if pd.notna(recovered_total)
+            else "N/A"
+        ),
+        help="Additional estimated demand on days with valid recovery data.",
+    )
+
+    col3.metric(
+        "Days with Reconstruction",
+        f"{reconstructed_days} of {n_days}",
+        help="Days with available reconstructed demand.",
+    )
+
+    # Warn only when recovery totals are inconsistent.
+    if (
+        daily["has_recovery"]
+        & ~daily["can_stack_recovery"]
+    ).any():
+        st.warning(
+            "Some recovered values do not match their "
+            "reconstructed totals. Those additional-demand "
+            "segments are hidden."
         )
 
-    # Create daily chart
+    # Chart controls.
+    style = st.segmented_control(
+        "Chart Style",
+        ["Bars + Lines", "Lines Only"],
+        default="Bars + Lines",
+        key="daily_style",
+    )
+
+    show_edits = st.checkbox(
+        "Show manual demand corrections",
+        value=True,
+        key="daily_show_edits",
+    )
+
+    # Short editing hint.
+    st.caption("✏️ Click a date on the chart to edit demand.")
+
     fig = go.Figure()
 
-    # Recorded demand bars
-    if chart_view == "Bars + Lines":
+    # Recorded sales and estimated stockout demand.
+    if style == "Bars + Lines":
         fig.add_trace(
             go.Bar(
-                x=chart_data["date"],
-                y=chart_data["Recorded Demand"],
-                name="Recorded Demand (Bars)",
-                marker_color="#93B9E8",
-                opacity=0.65,
-                hovertemplate=("%{x|%b %d, %Y}<br>Recorded: %{y:.2f}<extra></extra>"),
-            )
-        )
-
-    # Recorded demand line
-    fig.add_trace(
-        go.Scatter(
-            x=chart_data["date"],
-            y=chart_data["Recorded Demand"],
-            mode="lines+markers",
-            name="Recorded Demand (Line)",
-            line={
-                "color": "#2563EB",
-                "width": 2.5,
-            },
-            marker={"size": 7},
-            hovertemplate=("%{x|%b %d, %Y}<br>Recorded: %{y:.2f}<extra></extra>"),
-        )
-    )
-
-    # Imputed demand line
-    if imputed_available:
-        fig.add_trace(
-            go.Scatter(
-                x=chart_data["date"],
-                y=chart_data["Imputed Demand"],
-                mode="lines+markers",
-                name="Imputed Demand",
-                line={
-                    "color": "#16A34A",
-                    "width": 2.5,
-                },
-                marker={"size": 6},
-                hovertemplate=("%{x|%b %d, %Y}<br>Imputed: %{y:.2f}<extra></extra>"),
-            )
-        )
-
-    # Manually corrected demand
-    if show_corrections and not corrected_rows.empty:
-        fig.add_trace(
-            go.Scatter(
-                x=chart_data["date"],
-                y=chart_data["Corrected Demand"],
-                mode="lines",
-                name="Manually Corrected Demand",
-                line={
-                    "color": "#9333EA",
-                    "width": 3,
-                },
+                x=daily["date"],
+                y=daily["demand_observed"],
+                name="Recorded Sales",
+                marker_color="rgba(92, 126, 224, 0.48)",
                 hovertemplate=(
-                    "%{x|%b %d, %Y}<br>After correction: %{y:.2f}<extra></extra>"
-                ),
-            )
-        )
-
-        # Highlight edited dates
-        fig.add_trace(
-            go.Scatter(
-                x=corrected_rows["date"],
-                y=corrected_rows["Corrected Demand"],
-                mode="markers",
-                name="Corrected Dates",
-                marker={
-                    "color": "#9333EA",
-                    "size": 13,
-                    "symbol": "diamond",
-                },
-                customdata=corrected_rows[["Recorded Demand"]].to_numpy(),
-                hovertemplate=(
-                    "%{x|%b %d, %Y}"
-                    "<br>Original: %{customdata[0]:.2f}"
-                    "<br>Corrected: %{y:.2f}"
+                    "Recorded sales: %{y:.3f}"
                     "<extra></extra>"
                 ),
             )
         )
 
-    # Adaptive date labels
-    days = pd.date_range(
-        chart_data["date"].min(),
-        chart_data["date"].max(),
-        freq="D",
+        recovered = daily.loc[
+            daily["can_stack_recovery"]
+        ]
+
+        if not recovered.empty:
+            fig.add_trace(
+                go.Bar(
+                    x=recovered["date"],
+                    y=recovered["stockout_estimate"],
+                    base=recovered["demand_observed"],
+                    name="Estimated Stockout Demand",
+                    marker_color="rgba(73, 164, 129, 0.65)",
+                    hovertemplate=(
+                        "Estimated additional demand: %{y:.3f}"
+                        "<extra></extra>"
+                    ),
+                )
+            )
+
+    else:
+        fig.add_trace(
+            go.Scatter(
+                x=daily["date"],
+                y=daily["demand_observed"],
+                mode="lines+markers",
+                name="Recorded Sales",
+                line={
+                    "color": "#5C7EE0",
+                    "width": 2.5,
+                },
+                marker={"size": 6},
+                connectgaps=False,
+                hovertemplate=(
+                    "Recorded sales: %{y:.3f}"
+                    "<extra></extra>"
+                ),
+            )
+        )
+
+    # Reconstructed total demand.
+    details = np.array(
+        [
+            [
+                _display_value(row.demand_observed),
+                _display_value(
+                    row.stockout_estimate
+                    if row.has_recovery
+                    else np.nan
+                ),
+            ]
+            for row in daily.itertuples()
+        ],
+        dtype=object,
     )
 
-    total_days = len(days)
+    fig.add_trace(
+        go.Scatter(
+            x=daily["date"],
+            y=daily["reconstructed_demand"],
+            mode="lines+markers",
+            name="Reconstructed Total Demand",
+            line={
+                "color": "#168765",
+                "width": 3,
+            },
+            marker={"size": 8},
+            connectgaps=False,
+            customdata=details,
+            hovertemplate=(
+                "Reconstructed total: %{y:.3f}"
+                "<br>Recorded: %{customdata[0]}"
+                "<br>Estimated stockout: %{customdata[1]}"
+                "<extra></extra>"
+            ),
+        )
+    )
 
-    if total_days <= 31:
-        interval = 1
-    elif total_days <= 90:
-        interval = 3
-    elif total_days <= 180:
-        interval = 7
+    # Saved manual demand corrections.
+    if show_edits:
+        changed = daily.loc[
+            daily["planner_demand"].notna()
+        ]
+
+        if not changed.empty:
+            fig.add_trace(
+                go.Scatter(
+                    x=changed["date"],
+                    y=changed["planner_demand"],
+                    mode="markers",
+                    name="Manual Demand Correction",
+                    marker={
+                        "color": "#8B5CF6",
+                        "size": 12,
+                        "symbol": "diamond",
+                        "line": {
+                            "color": "white",
+                            "width": 1.5,
+                        },
+                    },
+                    hovertemplate=(
+                        "Manual demand correction: %{y:.3f}"
+                        "<extra></extra>"
+                    ),
+                )
+            )
+
+    # Adaptive date labels.
+    dates = (
+        daily["date"]
+        .drop_duplicates()
+        .sort_values()
+    )
+
+    if n_days <= 14:
+        step = 1
+    elif n_days <= 45:
+        step = 3
+    elif n_days <= 90:
+        step = 7
     else:
-        interval = 14
+        step = 14
 
-    display_days = days[::interval]
+    ticks = dates.iloc[::step].tolist()
 
-    # Chart layout
+    if dates.iloc[-1] not in ticks:
+        ticks.append(dates.iloc[-1])
+
+    # Chart appearance.
     fig.update_layout(
-        height=500,
-        hovermode="closest",
-        clickmode="event+select",
-        bargap=0.25,
-        plot_bgcolor="white",
-        paper_bgcolor="white",
-        margin={
-            "l": 20,
-            "r": 15,
-            "t": 15,
-            "b": 100,
+        height=460,
+        template="plotly_white",
+        hovermode="x unified",
+        barmode="overlay",
+        bargap=0.22,
+        xaxis={
+            "title": "Date",
+            "tickmode": "array",
+            "tickvals": ticks,
+            "tickformat": "%b %d",
+            "tickangle": -30 if n_days > 14 else 0,
+            "range": [
+                dates.iloc[0] - pd.Timedelta(hours=14),
+                dates.iloc[-1] + pd.Timedelta(hours=14),
+            ],
+            "showgrid": False,
         },
-        yaxis_title="Daily Demand (Scaled)",
+        yaxis={
+            "title": "Demand (scaled units)",
+            "rangemode": "tozero",
+            "gridcolor": "rgba(120, 130, 150, 0.12)",
+            "zeroline": False,
+        },
         legend={
             "orientation": "h",
-            "y": -0.35,
+            "y": 1.15,
             "x": 0,
         },
-        font={
-            "size": 12,
-            "color": "#475569",
+        margin={
+            "l": 20,
+            "r": 20,
+            "t": 55,
+            "b": 20,
         },
+        plot_bgcolor="white",
+        paper_bgcolor="rgba(0, 0, 0, 0)",
     )
 
-    fig.update_xaxes(
-        tickmode="array",
-        tickvals=display_days,
-        ticktext=[day.strftime("%d %b") for day in display_days],
-        tickangle=-45,
-        tickfont={"size": 10},
-        showgrid=False,
-    )
-
-    fig.update_yaxes(
-        rangemode="tozero",
-        gridcolor="#E9EEF5",
-        zeroline=False,
-    )
-
-    # Display daily chart
-    st.plotly_chart(
+    # Select a chart point to edit its date.
+    event = st.plotly_chart(
         fig,
         use_container_width=True,
-        key="demand_chart",
-        on_select=on_demand_selection,
+        key="planner_daily_chart",
+        on_select="rerun",
         selection_mode="points",
     )
 
-    # Display selected demand action
-    selected_date = st.session_state.get("selected_demand_date")
-
-    valid_dates = set(chart_data["date"].dt.date.astype(str))
-
-    if selected_date in valid_dates:
-        selected = chart_data.loc[
-            chart_data["date"].dt.date.astype(str).eq(selected_date)
-        ].iloc[0]
-
-        details, action = st.columns(
-            [3, 1],
-            vertical_alignment="center",
-        )
-
-        with details:
-            st.info(
-                f"Selected: "
-                f"{pd.Timestamp(selected_date):%b %d, %Y}"
-                f" · Recorded demand: "
-                f"{selected['Recorded Demand']:.2f}"
-            )
-
-        with action:
-            st.button(
-                "✏️ Edit Demand",
-                type="primary",
-                use_container_width=True,
-                on_click=go_to_correction,
-            )
-
-    else:
-        st.caption("Click a bar or point on the chart to reveal Edit Demand.")
-
-    # Correction status
-    if not corrected_rows.empty:
-        st.caption(
-            f"{corrected_rows['date'].nunique()} "
-            "saved correction date(s). "
-            "Purple diamonds indicate edited values."
-        )
-
-    # Model availability
-    if not imputed_available:
-        st.info(f"AI-imputed demand is not available yet. {recovered_error or ''}")
-
-
-# Main demand page
-def render_demand(filtered, store_id, product_id):
-    # Daily or hourly selector
-    demand_frequency = st.segmented_control(
-        "Demand View",
-        options=["Daily", "Hourly"],
-        default="Daily",
-        key="demand_frequency",
+    selected_points = (
+        event.selection.points
+        if event is not None
+        else []
     )
 
-    st.divider()
-
-    if demand_frequency == "Hourly":
-        render_hourly(
-            filtered,
-            store_id,
-            product_id,
+    if selected_points:
+        selected_date = pd.to_datetime(
+            selected_points[0].get("x"),
+            errors="coerce",
         )
 
-    else:
-        render_daily(
-            filtered,
-            store_id,
-            product_id,
-        )
+        if pd.notna(selected_date):
+            # Show the edit action only after selection.
+            if st.button(
+                f"✏️ Edit Demand · {selected_date:%b %d, %Y}",
+                key="edit_selected_demand_day",
+                type="primary",
+            ):
+                st.session_state[
+                    "correction_target_date"
+                ] = selected_date.date()
+
+                st.session_state[
+                    "dashboard_tabs"
+                ] = "Data Correction"
+
+                st.rerun()
