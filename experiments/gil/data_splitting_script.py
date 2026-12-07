@@ -8,7 +8,7 @@ import uuid
 
 # Input Parquet file
 DATA_DIR = Path("data") / "processed" / "imputed_hourly"
-INPUT_FILE = DATA_DIR / "imp-dlinear-quantile-42.parquet"
+INPUT_FILE = DATA_DIR / "imp-dlinear-quantile-42-median.parquet"
 
 # Output directory
 PARTITION_DIR = DATA_DIR / "parquet_parts"
