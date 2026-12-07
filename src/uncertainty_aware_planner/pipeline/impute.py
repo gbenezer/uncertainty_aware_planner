@@ -2,7 +2,7 @@
 write CONTRACTS.md 2.3 `imputed_hourly` tables. The model-backed counterpart of pipeline/censored.py.
 
     python -m uncertainty_aware_planner.pipeline.impute \
-        --config configs/imputation_models/dlinear_imputation_quantile.yaml --seed 86400 [--fold 3]
+        --config configs/imputation_models/dlinear_imputation_quantile_median.yaml --seed 86400 [--fold 3]
 
 Fold k fits on the fold's train window and imputes its val window with the shared eval masks hidden (data
 README 3.2). Without --fold, the final model fits on 03-28..06-18. From that same model it imputes the
