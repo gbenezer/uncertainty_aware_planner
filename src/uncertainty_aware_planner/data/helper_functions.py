@@ -318,3 +318,43 @@ def import_inference_table(
     df["day_of_week"] = df["day_of_week"].astype("int8")  # 0 to 6
 
     return df
+
+
+def import_pipeline_inference_table(
+    file_path: Union[Path, str], file_type: Literal["csv", "parquet"] = "parquet"
+) -> pd.DataFrame:
+    """Reconstruct an inference dataframe saved by `imputed_table` (pipeline/impute.py).
+
+    The saved schema is only `COLUMNS`, so the derived columns from `_hidden_hours`
+    are rebuilt here: date, time, hour_idx, day_of_week, weekday, is_stockout, is_masked.
+    """
+    file_path = Path(file_path)
+    if not file_path.exists():
+        raise FileNotFoundError(f"{file_path} does not exist; check for typos.")
+
+    if file_type == "parquet":
+        df = pd.read_parquet(file_path)
+    elif file_type == "csv":
+        df = pd.read_csv(file_path)
+        # drop a saved index column if there is one
+        df = df.drop(columns=[c for c in df.columns if c.startswith("Unnamed:")])
+    else:
+        raise ValueError("file_type must be 'csv' or 'parquet'")
+
+    # datetime is the source of truth for all temporal columns
+    df["datetime"] = pd.to_datetime(df["datetime"]).astype("datetime64[us]")
+    dt = df["datetime"].dt
+
+    # the saved date/time are Python date/time objects; restore the dtypes
+    # used by _hidden_hours and get_series_hourly
+    df["date"] = dt.normalize().astype("datetime64[us]")
+    df["time"] = (df["datetime"] - df["date"]).astype("timedelta64[s]")
+    df["hour_idx"] = dt.hour.astype("int8")
+    df["day_of_week"] = dt.day_of_week.astype("int32")
+    df["weekday"] = df["day_of_week"] < 5
+
+    # a real stockout hour has no observed sales; a masked hour keeps its true sales
+    df["is_stockout"] = df["actual_demand"].isna()
+    df["is_masked"] = ~df["is_stockout"]
+
+    return df
