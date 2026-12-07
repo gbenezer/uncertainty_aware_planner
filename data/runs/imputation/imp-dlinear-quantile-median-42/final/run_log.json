@@ -1,0 +1,71 @@
+{
+  "run_id": "imp-dlinear-quantile-median-42",
+  "model_id": "imp-dlinear-quantile-median",
+  "architecture": "DLinear_Imputation_Quantile",
+  "seed": 42,
+  "fold": null,
+  "parts": [
+    "calib",
+    "recovery"
+  ],
+  "git_commit": "33663596dfb92186fe8383df9e5bf82a25f3df08",
+  "model_config_path": "configs/imputation_models/dlinear_imputation_quantile_median.yaml",
+  "model_config_sha256": "b97512496a3a4875d37f86e28e0de5ae1f6261c04f3def80628c5dcd69755fef",
+  "model_config": {
+    "name": "DLinear_Imputation_Quantile",
+    "n_steps": 672,
+    "n_features": 9,
+    "moving_avg_window_size": 17,
+    "individual": false,
+    "d_model": 64,
+    "ORT_weight": 1,
+    "MIT_weight": 1,
+    "batch_size": 128,
+    "epochs": 20,
+    "optimizer_parameters": null,
+    "patience": 5,
+    "quantiles": [
+      0.025,
+      0.5,
+      0.975
+    ]
+  },
+  "dataset_revision": "c374e85975c82816c495acfa904cc55ab14a47d3",
+  "splits_config_sha256": "4843304f619df5180ca9da1fac3abc4686da5c63dced3ca3055d9d11707a143b",
+  "eval_masks": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/processed/eval_masks.parquet",
+  "eval_masks_sha256": "42e7851ffd0e41c49f48ccfd8d13646aea58d0e430518b34dbade5ad170d63c9",
+  "n_train_samples": 150000,
+  "model_dir": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/runs/imputation/imp-dlinear-quantile-median-42/final/model",
+  "versions": {
+    "python": "3.12.3",
+    "torch": "2.8.0+cu128",
+    "pypots": "1.5",
+    "numpy": "2.5.4",
+    "pandas": "3.0.6"
+  },
+  "device": "Tesla V100-PCIE-32GB",
+  "outputs": {
+    "calib": {
+      "table": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/processed/imputation/imp-dlinear-quantile-median-42/final_calib.parquet",
+      "rows": 2790214,
+      "masked_rows": 788600,
+      "stockout_rows": 2001614,
+      "clip_rate": {
+        "q025": 0.7689101982858663,
+        "q975": 0.005528966595393758
+      }
+    },
+    "recovery": {
+      "table": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/processed/imputed_hourly/imp-dlinear-quantile-median-42.parquet",
+      "rows": 26876404,
+      "masked_rows": 0,
+      "stockout_rows": 26876404,
+      "clip_rate": {
+        "q025": 0.8944871866042794,
+        "q975": 0.011256491009734785
+      }
+    }
+  },
+  "finished_at": "2026-12-07T15:32:46.859055+00:00",
+  "wall_seconds": 3280.0
+}

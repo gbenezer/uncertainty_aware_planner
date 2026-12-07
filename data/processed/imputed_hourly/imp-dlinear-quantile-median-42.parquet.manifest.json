@@ -1,0 +1,20 @@
+{
+  "output": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/processed/imputed_hourly/imp-dlinear-quantile-median-42.parquet",
+  "sha256": "a6c041fce488af6fc2730130fc222f57ae1bfad6b0ec9d371e393e8169eedda0",
+  "created_at_utc": "2026-12-07T15:32:44+00:00",
+  "config": "configs/imputation_models/dlinear_imputation_quantile_median.yaml",
+  "seed": 42,
+  "dataset_revision": "c374e85975c82816c495acfa904cc55ab14a47d3",
+  "run_id": "imp-dlinear-quantile-median-42",
+  "model_id": "imp-dlinear-quantile-median",
+  "fold": null,
+  "part": "recovery",
+  "eval_masks_sha256": "42e7851ffd0e41c49f48ccfd8d13646aea58d0e430518b34dbade5ad170d63c9",
+  "rows": 26876404,
+  "masked_rows": 0,
+  "stockout_rows": 26876404,
+  "clip_rate": {
+    "q025": 0.8944871866042794,
+    "q975": 0.011256491009734785
+  }
+}
