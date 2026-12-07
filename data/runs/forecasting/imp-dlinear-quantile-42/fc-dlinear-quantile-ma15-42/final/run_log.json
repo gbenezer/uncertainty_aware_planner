@@ -11,8 +11,8 @@
   "demand_daily": "data/processed/demand_daily/imp-dlinear-quantile-42.parquet",
   "demand_daily_sha256": "7d717e9a901f9be96dee2939512f4f90e9634dab6dc0cad7ffdf75ba23d67619",
   "imputation_run_id": "imp-dlinear-quantile-42",
-  "git_commit": "dc8ed64351e1caef72c61d21c08c3b23c15bf973",
-  "git_state": "dc8ed64351e1caef72c61d21c08c3b23c15bf973",
+  "git_commit": "f5983509e80ef9448332c4a82753b8f5cfe6563d",
+  "git_state": "f5983509e80ef9448332c4a82753b8f5cfe6563d-dirty",
   "model_config": {
     "architecture": "dlinear_quantile",
     "model_id": "fc-dlinear-quantile-ma15",
@@ -29,7 +29,7 @@
       "weight_decay": 0.0001
     },
     "trainer": {
-      "max_epochs": 6,
+      "max_epochs": 20,
       "accelerator": "auto",
       "devices": 1,
       "limit_train_batches": null
@@ -54,7 +54,7 @@
         "num_workers": 0
       }
     },
-    "config_path": "configs/forecasting_models/dlinear_forecasting_quantile_ma15.yaml"
+    "config_path": "configs/forecasting_models/dlinear_forecasting_quantile_ma15_20_epochs.yaml"
   },
   "splits": {
     "final": {
@@ -139,16 +139,16 @@
       "n_eval_samples": 50000,
       "n_rows": 350000,
       "quantile_crossing_rate": 0.0,
-      "negative_clip_rate": 0.09495333333333333
+      "negative_clip_rate": 0.09235333333333333
     },
     "test": {
       "table": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/processed/forecast/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_test.parquet",
       "n_eval_samples": 50000,
       "n_rows": 350000,
       "quantile_crossing_rate": 0.0,
-      "negative_clip_rate": 0.07985809523809524
+      "negative_clip_rate": 0.07848285714285715
     }
   },
-  "finished_at": "2026-12-06T03:52:04.979409+00:00",
-  "wall_seconds": 1164.1
+  "finished_at": "2026-12-06T07:18:35.801085+00:00",
+  "wall_seconds": 3260.0
 }

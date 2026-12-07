@@ -1,8 +1,8 @@
 {
   "output": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/processed/forecast/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_calib.parquet",
-  "sha256": "9481affa19ea7f8d844f11fd70a5b353f3fbcacac873f21de29f9f85e8e96e4a",
-  "created_at_utc": "2026-12-06T03:50:19+00:00",
-  "config": "configs/forecasting_models/dlinear_forecasting_quantile_ma15.yaml",
+  "sha256": "c96f81acf46d94ab743e120f39c293553c56865bda1762a09827c75f0d4a4522",
+  "created_at_utc": "2026-12-06T07:16:41+00:00",
+  "config": "configs/forecasting_models/dlinear_forecasting_quantile_ma15_20_epochs.yaml",
   "seed": 42,
   "dataset_revision": "c374e85975c82816c495acfa904cc55ab14a47d3",
   "run_id": "fc-dlinear-quantile-ma15-42",
@@ -14,5 +14,5 @@
   "demand_daily": "data/processed/demand_daily/imp-dlinear-quantile-42.parquet",
   "demand_daily_sha256": "7d717e9a901f9be96dee2939512f4f90e9634dab6dc0cad7ffdf75ba23d67619",
   "run_dir": "/home/benezer.gi/ondemand/dev/uncertainty_aware_planner/data/runs/forecasting/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final",
-  "git_commit": "dc8ed64351e1caef72c61d21c08c3b23c15bf973"
+  "git_commit": "f5983509e80ef9448332c4a82753b8f5cfe6563d"
 }
