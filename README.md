@@ -193,7 +193,7 @@ uv run python -m uncertainty_aware_planner.data masks     # in-stock hours hidde
 
 # Imputation (Feature 1): each owner's PyPOTS model writes data/processed/imputed_hourly/<run-id>.parquet
 # (data README Step 3). config options exist within configs/imputation_models/.
-python -m uncertainty_aware_planner.pipeline.impute \
+uv run python -m uncertainty_aware_planner.pipeline.impute \
         --config configs/imputation_models/dlinear_imputation_quantile_median.yaml --seed 86400
 
 # writes imputed_hourly/imp-none-censored.parquet containing just the censored data
