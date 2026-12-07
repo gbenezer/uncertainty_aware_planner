@@ -2,10 +2,18 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA_PATH = (
-    PROJECT_ROOT / "data" / "processed" / "demand_daily" / "imp-none-censored.parquet"
+    PROJECT_ROOT
+    / "data"
+    / "processed"
+    / "demand_daily"
+    / "imp-dlinear-quantile-42.parquet"
 )
 HOURLY_PATH = (
-    PROJECT_ROOT / "data" / "processed" / "imputed_hourly" / "imp-none-censored.parquet"
+    PROJECT_ROOT
+    / "data"
+    / "processed"
+    / "imputed_hourly"
+    / "imp-dlinear-quantile-42.parquet"
 )
 BASELINE_HOURLY_PATH = HOURLY_PATH
 DLINEAR_PATH = (
