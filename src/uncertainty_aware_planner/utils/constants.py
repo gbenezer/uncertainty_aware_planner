@@ -1,7 +1,6 @@
 # File to hold library-wide global constants
 from itertools import combinations
 
-
 # total number of days in traing set
 HORIZON = 90
 

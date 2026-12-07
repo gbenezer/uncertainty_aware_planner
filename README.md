@@ -192,8 +192,17 @@ uv run python -m uncertainty_aware_planner.data splits    # fold and final windo
 uv run python -m uncertainty_aware_planner.data masks     # in-stock hours hidden for imputation scoring
 
 # Imputation (Feature 1): each owner's PyPOTS model writes data/processed/imputed_hourly/<run-id>.parquet
-# (data README Step 3). Until one exists, the "no recovery" baseline stands in for it:
-uv run python -m uncertainty_aware_planner.pipeline.censored    # writes imputed_hourly/imp-none-censored.parquet
+# (data README Step 3). config options exist within configs/imputation_models/.
+python -m uncertainty_aware_planner.pipeline.impute \
+        --config configs/imputation_models/dlinear_imputation_quantile_median.yaml --seed 86400
+
+# writes imputed_hourly/imp-none-censored.parquet containing just the censored data
+# that isn't reconstructed if comparison is required
+uv run python -m uncertainty_aware_planner.pipeline.censored    
+
+# if desired, reconstruct the example imputation demonstration data
+# (makes data/processed/imputed_hourly/imp-dlinear-quantile-42.parquet)
+uv run python -m uncertainty_aware_planner.pipeline.reconstruct_demo_imputation_data
 
 # Daily demand from one imputation run
 uv run python -m uncertainty_aware_planner.data daily \
