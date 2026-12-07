@@ -7,6 +7,18 @@ import pyarrow.dataset as ds
 import streamlit as st
 from config import DLINEAR_PATH, OVERRIDES_PATH
 
+READ_COLUMNS = [
+    "datetime",
+    "estimated_demand",
+    "q025",
+    "q975",
+    "actual_demand",
+    "store_id",
+    "product_id",
+]
+OUTPUT_COLUMNS = READ_COLUMNS.copy()
+OUTPUT_COLUMNS.append("is_stockout")
+
 
 def _ids_match(series, identifier):
     return series.astype("string").str.strip().str.replace(
@@ -17,31 +29,29 @@ def _ids_match(series, identifier):
 @st.cache_data(show_spinner=False, max_entries=12)
 def load_dlinear(store_id, product_id, start_date, end_date):
     """Read only the requested dates and series from the DLinear parquet."""
-    columns = [
-        "datetime",
-        "estimated_demand",
-        "q025",
-        "q975",
-        "is_stockout",
-        "store_id",
-        "product_id",
-    ]
     if not DLINEAR_PATH.exists():
-        return pd.DataFrame(columns=columns), f"Missing model output: {DLINEAR_PATH}"
+        return pd.DataFrame(
+            columns=OUTPUT_COLUMNS
+        ), f"Missing model output: {DLINEAR_PATH}"
     try:
         dataset = ds.dataset(str(DLINEAR_PATH), format="parquet")
         available = set(dataset.schema.names)
-        needed = {"datetime", "estimated_demand", "store_id", "product_id"}
+        needed = {
+            "datetime",
+            "estimated_demand",
+            "actual_demand",
+            "store_id",
+            "product_id",
+        }
         if not needed.issubset(available):
             return pd.DataFrame(
-                columns=columns
+                columns=OUTPUT_COLUMNS
             ), f"Model output lacks columns: {sorted(needed - available)}"
-        dataset.schema.field("datetime").type
         start = pd.Timestamp(start_date).to_pydatetime()
         end = (pd.Timestamp(end_date) + pd.Timedelta(days=1)).to_pydatetime()
         # Arrow casts Python datetime to the parquet timestamp unit automatically.
         predicate = (pc.field("datetime") >= start) & (pc.field("datetime") < end)
-        selected = [c for c in columns if c in available]
+        selected = [c for c in READ_COLUMNS if c in available]
         frame = dataset.to_table(columns=selected, filter=predicate).to_pandas()
         frame = frame[
             _ids_match(frame["store_id"], store_id)
@@ -51,22 +61,19 @@ def load_dlinear(store_id, product_id, start_date, end_date):
         for name in ("estimated_demand", "q025", "q975"):
             if name in frame:
                 frame[name] = pd.to_numeric(frame[name], errors="coerce")
-        if "is_stockout" in frame:
-            # Only explicitly marked stockout hours contribute to recovered demand.
-            frame = frame[frame["is_stockout"].fillna(False).astype(bool)].copy()
-        else:
-            return (
-                pd.DataFrame(columns=columns),
-                "Model output has no is_stockout flag; recovery cannot be safely calculated.",
-            )
+        # a real stockout hour has no observed sales; masked hours keep true sales
+        frame["is_stockout"] = frame["actual_demand"].isna()
+        frame = frame[frame["is_stockout"]].copy()
         frame = frame.dropna(subset=["datetime"]).sort_values("datetime")
         if frame.duplicated("datetime").any():
             return pd.DataFrame(
-                columns=columns
+                columns=OUTPUT_COLUMNS
             ), "Duplicate hourly model records found; reconstruction was skipped."
         return frame, None
     except Exception as exc:
-        return pd.DataFrame(columns=columns), f"Unable to read model output: {exc}"
+        return pd.DataFrame(
+            columns=OUTPUT_COLUMNS
+        ), f"Unable to read model output: {exc}"
 
 
 def daily_reconstruction(daily, store_id, product_id):
