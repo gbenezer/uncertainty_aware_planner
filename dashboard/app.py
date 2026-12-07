@@ -108,37 +108,6 @@ with st.sidebar:
 selected_page = st.session_state["dashboard_tabs"]
 
 
-# Main hero
-st.html(
-    textwrap.dedent(
-        """
-        <div class="hero">
-            <div class="hero-orb orb-one"></div>
-            <div class="hero-orb orb-two"></div>
-
-            <div class="hero-content">
-                <div class="hero-eyebrow">
-                    ◈ &nbsp; DEMAND INTELLIGENCE PLATFORM
-                </div>
-
-                <h1>
-                    Plan with confidence<span>.</span>
-                </h1>
-
-                <p>
-                    Understand historical demand, explore
-                    forecasts, and review planner corrections
-                    — all in one place.
-                </p>
-            </div>
-
-            <div class="hero-decor">↗</div>
-        </div>
-        """
-    ).strip()
-)
-
-
 # Verify dataset
 if not DATA_PATH.exists():
     st.error(f"Processed dataset not found: {DATA_PATH}")

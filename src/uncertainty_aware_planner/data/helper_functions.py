@@ -1,4 +1,3 @@
-# file to store developer-friendly helper functions
 from typing import Optional, Union, Literal
 from pathlib import Path
 import datetime
