@@ -57,6 +57,12 @@ def arguments() -> argparse.Namespace:
         "--end-date",
         help="Last historical date, YYYY-MM-DD (default: latest data date)",
     )
+    parser.add_argument(
+        "--series-output",
+        type=Path,
+        default=ROOT / "results/dashboard/forecasted_series.csv",
+        help="CSV listing the store/product series that were forecasted",
+    )
     return parser.parse_args()
 
 
@@ -239,6 +245,19 @@ def main() -> None:
     print(f"Output: {args.output}")
     print(output.head(7).to_string(index=False))
     print("NOTE: Values are raw model quantiles; conformal calibration is not applied.")
+    # Series with a complete, finite history window, i.e. those that got a forecast
+    valid_series = sorted(
+        zip(
+            keys["store_id"].astype(int).tolist(),
+            keys["product_id"].astype(int).tolist(),
+        )
+    )
+    args.series_output.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(valid_series, columns=["store_id", "product_id"]).to_csv(
+        args.series_output, index=False
+    )
+    print(f"Valid forecasted series: {len(valid_series):,} -> {args.series_output}")
+    print(f"First series: {valid_series[:5]}")
 
 
 if __name__ == "__main__":
