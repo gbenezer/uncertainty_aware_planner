@@ -27,9 +27,18 @@ from uncertainty_aware_planner.models.forecasting.dlinear_quantile import (
 )
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_DATA = ROOT / "data/processed/demand_daily/imp-none-censored.parquet"
+DEFAULT_DATA = (
+    ROOT / "data" / "processed" / "demand_daily" / "imp-dlinear-quantile-42.parquet"
+)
 DEFAULT_CHECKPOINT = (
-    ROOT / "data/runs/forecasting/fc-dlinear-quantile-2025/final/dlinear_quantile.pt"
+    ROOT
+    / "data"
+    / "runs"
+    / "forecasting"
+    / "imp-dlinear-quantile-42"
+    / "fc-dlinear-quantile-ma15-42"
+    / "final"
+    / "dlinear_quantile.pt"
 )
 DEFAULT_OUTPUT = ROOT / "results/dashboard/forecast_7day.csv"
 REQUIRED_QUANTILES = (0.025, 0.5, 0.975)
