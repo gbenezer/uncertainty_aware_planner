@@ -181,7 +181,7 @@ Both differences are within the spread across seeds on that fold: 34.6% to 67.4%
 
 ---
 
-## Running the pipeline
+## Running pipeline components
 
 Each stage reads the previous stage's output and writes to `data/` (gitignored). Settings live in `configs/`; models that train take `--seed`. Run these on a laptop for small checks and on Explorer for full runs (`slurm/README.md`).
 
@@ -259,6 +259,56 @@ uv run streamlit run dashboard/app.py
 Forecast outputs written before the per-imputation-run layout move with `python -m uncertainty_aware_planner.pipeline.migrate_layout --imputation-run-id imp-none-censored` (`--dry-run` first). Imputation evaluation and end-of-project data cleanup do not have a command yet; they are in progress.
 
 Every run writes a run-log record (data version, git commit, config, seed) so any result can be reproduced.
+
+---
+## From Zero to Dashboard
+
+To get from a folder in your computer to viewing the resulting demonstration dashboard, follow these exact steps:
+
+Step 1: Set up the environment
+UNIX Systems
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+git clone https://github.com/gbenezer/uncertainty_aware_planner
+cd uncertainty_aware_planner
+uv sync --all-groups
+```
+
+Windows Systems
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+git clone https://github.com/gbenezer/uncertainty_aware_planner
+cd uncertainty_aware_planner
+uv sync --all-groups
+```
+
+Step 2: Download and Initialize Data Directory
+```
+uv run python -m uncertainty_aware_planner.data load
+uv run python -m uncertainty_aware_planner.data splits
+uv run python -m uncertainty_aware_planner.data masks
+```
+
+Step 3: Reconstruct Demonstration Data Parquet File From Sub-50MB Committed Parts
+```
+uv run python -m uncertainty_aware_planner.pipeline.reconstruct_demo_imputation_data
+```
+
+Step 4: Use Historical Hourly Data to Construct Daily Data
+NOTE: This command will take a very significant amount of RAM (~16GB) so plan accordingly to avoid out-of-memory issues
+```
+uv run python -m uncertainty_aware_planner.data daily --imputed data/processed/imputed_hourly/imp-dlinear-quantile-42.parquet \ --run-id imp-dlinear-quantile-42
+```
+
+Step 5: If results/dashboard/forecast_7day.csv is not present regenerate the file
+```
+uv run python -m uncertainty_aware_planner.pipeline.generate_dlinear_forecast
+```
+
+Step 6: Run Streamlit To Show Dashboard On Web Browser
+```
+uv run streamlit run dashboard/app.py
+```
 
 ---
 
