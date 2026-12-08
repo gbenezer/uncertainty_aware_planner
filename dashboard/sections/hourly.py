@@ -15,6 +15,7 @@ HF_DATASET = "Dingdong-Inc/FreshRetailNet-50K"
 HF_COLUMNS = ["store_id", "product_id", "dt", "hours_sale", "hours_stock_status"]
 DEFAULT_HF_CACHE_DIR = PROJECT_ROOT / "data" / "hf_cache"
 
+
 # Open the cached dataset once per server process
 @st.cache_resource(show_spinner="Opening hourly dataset...")
 def _hf_tables():
@@ -367,82 +368,103 @@ def render_hourly(filtered, store_id, product_id):
         key="hourly_show_uncertainty",
     )
 
+    # Align every series to the 24 hours so stockout / in-stock hours
+    # appear as gaps instead of lines bridging across missing hours
+    estimates = hourly.copy()
+    estimates["hour"] = estimates["hour"].astype(int)
+    plot = hours[["hour", "actual_sales"]].merge(
+        estimates[["hour", "estimated_demand", "lower", "upper"]],
+        on="hour",
+        how="left",
+    )
+    for column in ("actual_sales", "estimated_demand", "lower", "upper"):
+        plot[column] = pd.to_numeric(plot[column], errors="coerce")
+
     # Create chart
     fig = go.Figure()
 
-    # Blue bars for actual in-stock sales
-    if has_raw_data:
-        recorded = hours[hours["actual_sales"].notna()].copy()
+    # Shaded model interval around the estimated stockout demand.
+    # Each run of consecutive stockout hours gets its own band, so the
+    # shading never spans in-stock hours that have recorded sales.
+    if has_estimates and show_uncertainty and has_uncertainty:
+        interval = plot.dropna(subset=["lower", "upper"])
+        interval = interval[interval["lower"] <= interval["upper"]]
+        run_id = (interval["hour"].diff() != 1).cumsum()
 
+        first_run = True
+        for _, run in interval.groupby(run_id):
+            x = run["hour"].tolist()
+            upper = run["upper"].tolist()
+            lower = run["lower"].tolist()
+
+            # A single isolated hour is drawn as a short band around it
+            if len(x) == 1:
+                x = [x[0] - 0.25, x[0] + 0.25]
+                upper = upper * 2
+                lower = lower * 2
+
+            # Upper edge of the interval (invisible line)
+            fig.add_trace(
+                go.Scatter(
+                    x=x,
+                    y=upper,
+                    mode="lines",
+                    line={"width": 0},
+                    legendgroup="interval",
+                    showlegend=False,
+                    hoverinfo="skip",
+                )
+            )
+
+            # Fill the region between lower and upper model quantiles
+            fig.add_trace(
+                go.Scatter(
+                    x=x,
+                    y=lower,
+                    mode="lines",
+                    line={"width": 0},
+                    fill="tonexty",
+                    fillcolor="rgba(139, 92, 246, 0.16)",
+                    name="95% Model Interval",
+                    legendgroup="interval",
+                    showlegend=first_run,
+                    hoverinfo="skip",
+                )
+            )
+            first_run = False
+
+    # Recorded sales during in-stock hours
+    if has_raw_data:
         fig.add_trace(
-            go.Bar(
-                x=recorded["hour"],
-                y=recorded["actual_sales"],
+            go.Scatter(
+                x=plot["hour"],
+                y=plot["actual_sales"],
+                mode="lines+markers",
                 name="Recorded Sales",
-                marker={
-                    "color": "#4F82D9",
-                    "line": {"width": 0},
-                },
-                width=0.65,
+                line={"color": "#4169D6", "width": 3},
+                marker={"color": "#4169D6", "size": 7},
+                connectgaps=False,
                 hovertemplate=("%{x}:00<br>Recorded: %{y:.3f}<extra></extra>"),
             )
         )
 
-    # Purple bars for estimated stockout demand
+    # Estimated stockout demand with lower and upper values on hover
     if has_estimates:
         fig.add_trace(
-            go.Bar(
-                x=hourly["hour"],
-                y=hourly["estimated_demand"],
-                name="Estimated Demand",
-                marker={
-                    "color": "#8B5CF6",
-                    "line": {"width": 0},
-                },
-                width=0.65,
-                hovertemplate=("%{x}:00<br>Estimated: %{y:.3f}<extra></extra>"),
-            )
-        )
-
-    # Add uncertainty error bars
-    if show_uncertainty and has_uncertainty:
-        bounds = hourly[valid_bounds].copy()
-
-        upper_error = (bounds["upper"] - bounds["estimated_demand"]).to_numpy()
-
-        lower_error = (bounds["estimated_demand"] - bounds["lower"]).to_numpy()
-
-        fig.add_trace(
             go.Scatter(
-                x=bounds["hour"],
-                y=bounds["estimated_demand"],
-                mode="markers",
-                name="Uncertainty Range",
-                marker={
-                    "size": 5,
-                    "color": "#6D28D9",
-                },
-                error_y={
-                    "type": "data",
-                    "symmetric": False,
-                    "array": upper_error,
-                    "arrayminus": lower_error,
-                    "visible": True,
-                    "color": "#6D28D9",
-                    "thickness": 1.7,
-                    "width": 5,
-                },
-                customdata=np.column_stack(
-                    [
-                        bounds["lower"].to_numpy(),
-                        bounds["upper"].to_numpy(),
-                    ]
-                ),
+                x=plot["hour"],
+                y=plot["estimated_demand"],
+                mode="lines+markers",
+                name="Estimated Demand",
+                line={"color": "#8B5CF6", "width": 3},
+                marker={"color": "#8B5CF6", "size": 7},
+                connectgaps=False,
+                customdata=plot[["lower", "upper"]].to_numpy(),
                 hovertemplate=(
                     "%{x}:00"
                     "<br>Estimated: %{y:.3f}"
-                    "<br>Lower: %{customdata[0]:.3f}"
-                    "<br>Upper: %{customdata[1]:.3f}"
+                    "<br>Lower bound: %{customdata[0]:.3f}"
+                    "<br>Upper bound: %{customdata[1]:.3f}"
                     "<extra></extra>"
                 ),
             )
@@ -450,11 +472,9 @@ def render_hourly(filtered, store_id, product_id):
 
     # Preserve existing chart styling
     fig.update_layout(
-        height=450,
+        height=440,
         template="plotly_white",
         hovermode="closest",
-        barmode="overlay",
-        bargap=0.3,
         xaxis={
             "title": "Hour of Day",
             "tickmode": "array",
@@ -496,22 +516,22 @@ def render_hourly(filtered, store_id, product_id):
     # Explain the chart briefly
     if has_raw_data and has_estimates:
         st.caption(
-            "Blue = recorded sales. "
-            "Purple = estimated stockout demand. "
-            "Error bars = model uncertainty."
+            "Blue line = recorded sales. "
+            "Purple line = estimated stockout demand. "
+            "Shaded area = nominal 95% model interval."
         )
     elif has_raw_data:
         st.caption(
-            "Blue = recorded sales during in-stock hours. "
+            "Blue line = recorded sales during in-stock hours. "
             "Stockout estimates are unavailable."
         )
     else:
         st.caption(
-            "Purple = estimated stockout demand. Error bars = model uncertainty."
+            "Purple line = estimated stockout demand. "
+            "Shaded area = nominal 95% model interval."
         )
 
     if show_uncertainty and has_uncertainty:
         st.caption(
-            "Uncertainty ranges are model quantiles, "
-            "not conformal-calibrated intervals."
+            "Shaded area shows raw model quantiles, not conformal-calibrated intervals."
         )
