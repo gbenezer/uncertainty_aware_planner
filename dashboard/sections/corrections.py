@@ -145,7 +145,7 @@ def render_corrections(filtered, store_id, product_id):
         save = st.form_submit_button(
             "Save Correction",
             type="primary",
-            use_container_width=True,
+            width="stretch",
         )
 
     # Save correction
@@ -214,7 +214,7 @@ def render_corrections(filtered, store_id, product_id):
 
         st.dataframe(
             history,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             column_config={
                 "date": "Date",

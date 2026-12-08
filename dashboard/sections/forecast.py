@@ -186,7 +186,7 @@ def render_forecast(store_id, product_id):
 
     st.plotly_chart(
         fig,
-        use_container_width=True,
+        width="stretch",
         key="forecast_demand_chart",
     )
     st.caption(
@@ -207,7 +207,7 @@ def render_forecast(store_id, product_id):
     )
     st.dataframe(
         table,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "Date": st.column_config.DateColumn("Date", format="YYYY-MM-DD"),

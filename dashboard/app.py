@@ -77,7 +77,7 @@ with st.sidebar:
             f"{symbol}   {page}",
             key=f"nav_{page}",
             type=("primary" if is_selected else "secondary"),
-            use_container_width=True,
+            width="stretch",
             on_click=change_page,
             args=(page,),
         )
@@ -130,7 +130,7 @@ df["date"] = pd.to_datetime(
 
 df = df.dropna(subset=["date"])
 
-# Only allow for the imputed period to be displayed 
+# Only allow for the imputed period to be displayed
 # in historical demand chart; next week is test data
 LAST_DISPLAY_DATE = pd.Timestamp("2024-06-25")
 df = df[df["date"] <= LAST_DISPLAY_DATE]

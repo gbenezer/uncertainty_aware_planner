@@ -587,7 +587,7 @@ def render_hourly(filtered, store_id, product_id):
 
     st.plotly_chart(
         fig,
-        use_container_width=True,
+        width="stretch",
         key="hourly_demand_chart",
     )
 

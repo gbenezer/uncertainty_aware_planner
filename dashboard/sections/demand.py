@@ -360,7 +360,7 @@ def render_daily(filtered, store_id, product_id):
     # Select a chart point to edit its date.
     event = st.plotly_chart(
         fig,
-        use_container_width=True,
+        width="stretch",
         key="planner_daily_chart",
         on_select="rerun",
         selection_mode="points",
