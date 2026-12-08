@@ -26,7 +26,7 @@ from uncertainty_aware_planner.models.forecasting.dlinear_quantile import (
     DLinearQuantile,
 )
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_DATA = (
     ROOT / "data" / "processed" / "demand_daily" / "imp-dlinear-quantile-42.parquet"
 )
