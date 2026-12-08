@@ -84,8 +84,6 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 git clone https://github.com/gbenezer/uncertainty_aware_planner
 cd uncertainty_aware_planner
 uv sync --all-groups     # .venv with the project, ruff and pytest
-uv run pytest            # tests on fixtures; pass with no data downloaded
-uv run python -m uncertainty_aware_planner.pipeline.baseline_smoke   # baseline smoke run, CPU, ~10 s
 ```
 
 **Windows (PowerShell)**
@@ -95,8 +93,6 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 git clone https://github.com/gbenezer/uncertainty_aware_planner
 cd uncertainty_aware_planner
 uv sync --all-groups
-uv run pytest
-uv run python -m uncertainty_aware_planner.pipeline.baseline_smoke
 ```
 
 `uv run <cmd>` runs inside `.venv` without activating it. To activate: `source .venv/bin/activate` (macOS / Linux) or `.venv\Scripts\activate` (Windows).
