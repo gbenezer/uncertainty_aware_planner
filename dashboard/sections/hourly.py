@@ -15,6 +15,11 @@ HF_DATASET = "Dingdong-Inc/FreshRetailNet-50K"
 HF_COLUMNS = ["store_id", "product_id", "dt", "hours_sale", "hours_stock_status"]
 DEFAULT_HF_CACHE_DIR = PROJECT_ROOT / "data" / "hf_cache"
 
+# Hours the store sells (the dataset counts stockouts between 6:00 and 22:00)
+OPEN_HOURS = range(6, 22)
+OPEN_LABEL = "Open hours (06:00–21:00)"
+ALL_LABEL = "All hours"
+
 
 # Open the cached dataset once per server process
 @st.cache_resource(show_spinner="Opening hourly dataset...")
@@ -66,6 +71,17 @@ def find_column(data, names):
         (name for name in names if name in data.columns),
         None,
     )
+
+
+# Split rows into runs of consecutive hours
+def consecutive_runs(frame):
+    if frame.empty:
+        return []
+
+    frame = frame.sort_values("hour")
+    run_id = (frame["hour"].diff() != 1).cumsum()
+
+    return [run for _, run in frame.groupby(run_id)]
 
 
 # Hourly demand view
@@ -368,6 +384,16 @@ def render_hourly(filtered, store_id, product_id):
         key="hourly_show_uncertainty",
     )
 
+    # Choose which hours to show on the chart
+    hours_view = st.segmented_control(
+        "Hours shown",
+        [OPEN_LABEL, ALL_LABEL],
+        default=OPEN_LABEL,
+        key="hourly_hours_view",
+    )
+    open_hours_only = hours_view != ALL_LABEL
+    shown_hours = list(OPEN_HOURS) if open_hours_only else list(range(24))
+
     # Align every series to the 24 hours so stockout / in-stock hours
     # appear as gaps instead of lines bridging across missing hours
     estimates = hourly.copy()
@@ -383,21 +409,52 @@ def render_hourly(filtered, store_id, product_id):
     # Create chart
     fig = go.Figure()
 
+    # Recorded values that anchor each estimate to the in-stock hours around it
+    recorded_by_hour = plot.set_index("hour")["actual_sales"]
+
+    def anchored(run):
+        """Rows of one run of stockout hours, plus the adjoining recorded hours.
+
+        The added end points carry the recorded value with zero-width bounds,
+        so the estimate line and band join the recorded series.
+        """
+        rows = run[["hour", "estimated_demand", "lower", "upper"]].copy()
+        first, last = int(run["hour"].iloc[0]), int(run["hour"].iloc[-1])
+
+        extra = []
+        if has_raw_data:
+            for hour in (first - 1, last + 1):
+                value = recorded_by_hour.get(hour, np.nan)
+                if pd.notna(value):
+                    extra.append(
+                        {
+                            "hour": hour,
+                            "estimated_demand": value,
+                            "lower": value,
+                            "upper": value,
+                        }
+                    )
+
+        if extra:
+            rows = pd.concat([rows, pd.DataFrame(extra)], ignore_index=True)
+
+        return rows.sort_values("hour")
+
     # Shaded model interval around the estimated stockout demand.
     # Each run of consecutive stockout hours gets its own band, so the
     # shading never spans in-stock hours that have recorded sales.
     if has_estimates and show_uncertainty and has_uncertainty:
         interval = plot.dropna(subset=["lower", "upper"])
         interval = interval[interval["lower"] <= interval["upper"]]
-        run_id = (interval["hour"].diff() != 1).cumsum()
 
         first_run = True
-        for _, run in interval.groupby(run_id):
-            x = run["hour"].tolist()
-            upper = run["upper"].tolist()
-            lower = run["lower"].tolist()
+        for run in consecutive_runs(interval):
+            rows = anchored(run)
+            x = rows["hour"].tolist()
+            upper = rows["upper"].tolist()
+            lower = rows["lower"].tolist()
 
-            # A single isolated hour is drawn as a short band around it
+            # An isolated hour with no anchors is drawn as a short band
             if len(x) == 1:
                 x = [x[0] - 0.25, x[0] + 0.25]
                 upper = upper * 2
@@ -448,18 +505,39 @@ def render_hourly(filtered, store_id, product_id):
             )
         )
 
-    # Estimated stockout demand with lower and upper values on hover
+    # Estimated stockout demand, joined to the neighboring recorded hours
     if has_estimates:
+        estimate_rows = plot.dropna(subset=["estimated_demand"])
+
+        line_x, line_y = [], []
+        for run in consecutive_runs(estimate_rows):
+            rows = anchored(run)
+            line_x += rows["hour"].tolist() + [None]
+            line_y += rows["estimated_demand"].tolist() + [None]
+
         fig.add_trace(
             go.Scatter(
-                x=plot["hour"],
-                y=plot["estimated_demand"],
-                mode="lines+markers",
+                x=line_x,
+                y=line_y,
+                mode="lines",
                 name="Estimated Demand",
+                legendgroup="estimate",
                 line={"color": "#8B5CF6", "width": 3},
-                marker={"color": "#8B5CF6", "size": 7},
                 connectgaps=False,
-                customdata=plot[["lower", "upper"]].to_numpy(),
+                hoverinfo="skip",
+            )
+        )
+
+        # Markers only on real estimates, with lower and upper values on hover
+        fig.add_trace(
+            go.Scatter(
+                x=estimate_rows["hour"],
+                y=estimate_rows["estimated_demand"],
+                mode="markers",
+                legendgroup="estimate",
+                showlegend=False,
+                marker={"color": "#8B5CF6", "size": 7},
+                customdata=estimate_rows[["lower", "upper"]].to_numpy(),
                 hovertemplate=(
                     "%{x}:00"
                     "<br>Estimated: %{y:.3f}"
@@ -478,9 +556,9 @@ def render_hourly(filtered, store_id, product_id):
         xaxis={
             "title": "Hour of Day",
             "tickmode": "array",
-            "tickvals": list(range(24)),
-            "ticktext": [f"{hour:02d}:00" for hour in range(24)],
-            "range": [-0.7, 23.7],
+            "tickvals": shown_hours,
+            "ticktext": [f"{hour:02d}:00" for hour in shown_hours],
+            "range": [shown_hours[0] - 0.7, shown_hours[-1] + 0.7],
             "tickangle": -45,
             "showgrid": False,
             "fixedrange": False,
@@ -513,6 +591,19 @@ def render_hourly(filtered, store_id, product_id):
         key="hourly_demand_chart",
     )
 
+    # Say so when the open-hours view hides data
+    if open_hours_only:
+        outside = plot[~plot["hour"].isin(OPEN_HOURS)]
+        hidden = int(
+            ((outside["actual_sales"] > 0) | outside["estimated_demand"].notna()).sum()
+        )
+        if hidden:
+            st.caption(
+                f"{hidden} hour(s) outside 06:00–21:00 with recorded sales or "
+                "estimates are hidden. Choose All hours to see them. "
+                "The totals above always cover the whole day."
+            )
+
     # Explain the chart briefly
     if has_raw_data and has_estimates:
         st.caption(
@@ -529,6 +620,12 @@ def render_hourly(filtered, store_id, product_id):
         st.caption(
             "Purple line = estimated stockout demand. "
             "Shaded area = nominal 95% model interval."
+        )
+
+    if has_raw_data and has_estimates:
+        st.caption(
+            "The estimate line and shaded area join the neighboring recorded "
+            "hours; those end points are recorded values, not estimates."
         )
 
     if show_uncertainty and has_uncertainty:
