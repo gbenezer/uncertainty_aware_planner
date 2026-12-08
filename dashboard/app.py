@@ -130,8 +130,13 @@ df["date"] = pd.to_datetime(
 
 df = df.dropna(subset=["date"])
 
+# Only allow for the imputed period to be displayed 
+# in historical demand chart; next week is test data
+LAST_DISPLAY_DATE = pd.Timestamp("2024-06-25")
+df = df[df["date"] <= LAST_DISPLAY_DATE]
+
 if df.empty:
-    st.warning("No valid dates were found in the dataset.")
+    st.warning("No data is available up to the last imputed date.")
     st.stop()
 
 
