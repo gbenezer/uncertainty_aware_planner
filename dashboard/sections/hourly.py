@@ -6,10 +6,20 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from datasets import load_dataset
+import pyarrow.compute as pc
 from config import DLINEAR_PATH, PROJECT_ROOT
 
-# Original dataset containing recorded hourly sales
-RAW_HOURLY_PATH = PROJECT_ROOT / "data" / "data" / "train.parquet"
+# HuggingFace parameters
+HF_DATASET = "Dingdong-Inc/FreshRetailNet-50K"
+HF_COLUMNS = ["store_id", "product_id", "dt", "hours_sale", "hours_stock_status"]
+DEFAULT_HF_CACHE_DIR = PROJECT_ROOT / "data" / "hf_cache"
+
+# Open the cached dataset once per server process
+@st.cache_resource(show_spinner="Opening hourly dataset...")
+def _hf_tables():
+    dataset = load_dataset(HF_DATASET, cache_dir=str(DEFAULT_HF_CACHE_DIR))
+    return [dataset[split].data.table.select(HF_COLUMNS) for split in ("train", "eval")]
 
 
 # Load model estimates for one day
@@ -29,22 +39,15 @@ def load_hourly_data(path, selected_day, file_modified):
 
 # Load recorded hourly sales for the selected product and day
 @st.cache_data(show_spinner=False, max_entries=20)
-def load_recorded_sales(path, selected_day, store_id, product_id, file_modified):
-    return pd.read_parquet(
-        path,
-        columns=[
-            "store_id",
-            "product_id",
-            "dt",
-            "hours_sale",
-            "hours_stock_status",
-        ],
-        filters=[
-            ("dt", "=", str(selected_day)),
-            ("store_id", "=", int(store_id)),
-            ("product_id", "=", int(product_id)),
-        ],
+def load_recorded_sales(selected_day, store_id, product_id):
+    day = str(selected_day)
+    condition = (
+        (pc.field("store_id") == int(store_id))
+        & (pc.field("product_id") == int(product_id))
+        & (pc.field("dt") == day)
     )
+    parts = [table.filter(condition).to_pandas() for table in _hf_tables()]
+    return pd.concat(parts, ignore_index=True)
 
 
 # Match store and product IDs
@@ -102,55 +105,48 @@ def render_hourly(filtered, store_id, product_id):
     # Load actual recorded sales
     has_raw_data = False
 
-    if RAW_HOURLY_PATH.exists():
-        try:
-            raw = load_recorded_sales(
-                str(RAW_HOURLY_PATH),
-                selected_day,
-                store_id,
-                product_id,
-                RAW_HOURLY_PATH.stat().st_mtime_ns,
+    try:
+        raw = load_recorded_sales(selected_day, store_id, product_id)
+
+        if not raw.empty:
+            if len(raw) > 1:
+                st.warning(
+                    "Multiple original records found for this day. "
+                    "Using the last record."
+                )
+
+            record = raw.iloc[-1]
+
+            sales = np.asarray(
+                record["hours_sale"],
+                dtype=float,
             )
 
-            if not raw.empty:
-                if len(raw) > 1:
-                    st.warning(
-                        "Multiple original records found for this day. "
-                        "Using the last record."
+            status = np.asarray(
+                record["hours_stock_status"],
+                dtype=float,
+            )
+
+            if len(sales) == 24 and len(status) == 24:
+                if np.isin(status, [0, 1]).all():
+                    has_raw_data = True
+
+                    # Status 0 means in stock
+                    hours["stock_status"] = status
+
+                    # Display actual sales only when in stock
+                    hours["actual_sales"] = np.where(
+                        status == 0,
+                        sales,
+                        np.nan,
                     )
-
-                record = raw.iloc[-1]
-
-                sales = np.asarray(
-                    record["hours_sale"],
-                    dtype=float,
-                )
-
-                status = np.asarray(
-                    record["hours_stock_status"],
-                    dtype=float,
-                )
-
-                if len(sales) == 24 and len(status) == 24:
-                    if np.isin(status, [0, 1]).all():
-                        has_raw_data = True
-
-                        # Status 0 means in stock
-                        hours["stock_status"] = status
-
-                        # Display actual sales only when in stock
-                        hours["actual_sales"] = np.where(
-                            status == 0,
-                            sales,
-                            np.nan,
-                        )
-                    else:
-                        st.warning("Unexpected hourly stock-status values.")
                 else:
-                    st.warning("Original hourly arrays do not contain 24 values.")
+                    st.warning("Unexpected hourly stock-status values.")
+            else:
+                st.warning("Original hourly arrays do not contain 24 values.")
 
-        except Exception as error:
-            st.warning(f"Unable to load recorded hourly sales: {error}")
+    except Exception as error:
+        st.warning(f"Unable to load recorded hourly sales: {error}")
 
     # Prepare model-estimated stockout demand
     hourly = pd.DataFrame(
