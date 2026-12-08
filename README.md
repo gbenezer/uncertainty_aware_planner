@@ -5,7 +5,7 @@ CS 6170 AI Capstone, Fall 2026, Northeastern University (Khoury College of Compu
 **Team:** Gil Benezer, Jeena Shrestha, Tarakaram Yadalla, Vishnu Purohitham
 **Project originator:** Pratyush Tyagi
 
-A research prototype that recovers demand hidden by stockouts, forecasts store-product demand 7 days ahead, and attaches a calibrated uncertainty range to every estimate. People make the stocking decisions; the system only forecasts and shows how reliable each forecast is.
+A research prototype that recovers demand hidden by stockouts, forecasts store-product demand 7 days ahead, and attaches an uncertainty range to every estimate. People make the stocking decisions; the system only forecasts and shows how reliable each forecast is.
 
 > [!NOTE]
 > **Scope.** This is an offline research prototype on public data. There is no live ERP or ordering connection, no stock, safety-stock, or reorder recommendations, and no pricing decisions. See [Out of scope](#out-of-scope).
@@ -24,8 +24,7 @@ A research prototype that recovers demand hidden by stockouts, forecasts store-p
 10. [Pipeline reference](#pipeline-reference)
 11. [Troubleshooting](#troubleshooting)
 12. [Out of scope](#out-of-scope)
-13. [Contributing](#contributing)
-14. [Attribution](#attribution)
+13. [Attribution](#attribution)
 
 ---
 
@@ -35,14 +34,14 @@ Two AI features, chained so that Feature 2 learns from the demand Feature 1 reco
 
 | Feature | Input | Output | Models |
 |---|---|---|---|
-| **1. Demand imputation** | Hourly sales, hourly stockout flags, covariates (discount, holiday, activity, weather) | Estimated demand for every sold-out hour, with a calibrated 95% confidence interval | DLinear 3-Quantile model deployed; 0.025, median, and 0.975 quantile outputs |
-| **2. 7-day forecast** | Daily demand (observed plus recovered), past and planned future covariates | Daily forecast per store-product with a 95% confidence interval | DLinear 3-Quantile model deployed; 0.025, median, and 0.975 quantile outputs |
+| **1. Demand imputation** | Hourly sales, hourly stockout flags, covariates (discount, holiday, activity, weather) | Estimated demand for every sold-out hour, with a 95% prediction interval | DLinear 3-Quantile model deployed; 0.025, median, and 0.975 quantile outputs |
+| **2. 7-day forecast** | Daily demand (observed plus recovered), past and planned future covariates | Daily forecast per store-product with a 95% prediction interval | DLinear 3-Quantile model deployed; 0.025, median, and 0.975 quantile outputs |
 
-Uncertainty ranges come from quantile (pinball-loss) models at the 2.5% and 97.5% levels. Conformal calibration was evaluated but coverage was only marginally improved and time series data violates exchangability assumption of typical quantile regression calibration methods.
+Prediction intervals come directly from the 2.5% and 97.5% outputs of the quantile (pinball-loss) models. No post-hoc calibration is applied in the deployed pipeline. Conformal calibration was evaluated, but it improved coverage only marginally, and time-series data violates the exchangeability assumption that standard conformal methods rely on (see [Conformal calibration](#conformal-calibration)).
 
-A web dashboard (Streamlit, with a FastAPI service behind it for planner edits) serves the best-performing model. It has an SKU search bar and 4 tabs:
+A web dashboard (Streamlit) serves the best-performing model. It has an SKU search bar and 4 tabs:
 
-- (a) historical recorded and model-reconstructed demand from the underlying training dataset spanning 28MAR2024 - 25JUN2024, both with hourly and daily aggregate views
+- (a) historical recorded and model-reconstructed demand from the underlying training dataset spanning 28MAR2024 - 25JUN2024, in both hourly and daily aggregate views
 - (b) 7-day daily forecast for 26JUN2024 - 02JUL2024
 - (c) a table for manually overriding the underlying daily historical demand
 - (d) covariate time series
@@ -55,7 +54,7 @@ A web dashboard (Streamlit, with a FastAPI service behind it for planner edits) 
 |---|---|
 | Baseline smoke test, data loading, splits, masks | Working |
 | Imputation, forecasting, and evaluation commands | Working (see [Pipeline reference](#pipeline-reference)) |
-| Conformal calibration | Working as a separate command; not implemented in official pipeline `pipeline.run` |
+| Conformal calibration | Evaluated as a separate command; not part of the deployed pipeline or of `pipeline.run` |
 | Dashboard demo | Working from committed demonstration data |
 | End-of-project data cleanup command | In progress |
 
@@ -176,7 +175,7 @@ uncertainty_aware_planner/
 │   ├── models/
 │   │   ├── imputation/    DLinear baseline and quantile, TimesNet quantile, ImputeFormer quantile, PyPOTS quantile loss
 │   │   └── forecasting/   DLinear, DLinear quantile, TFT, dense windows, forecast table
-│   ├── uq/           conformal.py
+│   ├── uq/           conformal.py (evaluated only; not in the deployed pipeline)
 │   ├── evaluation/   error, uncertainty and forecast metrics, imputation evaluation helpers, report
 │   ├── pipeline/     impute, evaluate_imputation, forecast, evaluate_forecasting, run (orchestration),
 │   │                 censored, baseline_smoke, generate_dlinear_forecast,
@@ -209,7 +208,7 @@ uncertainty_aware_planner/
 
 The importable Python package is `uncertainty_aware_planner` (underscores, since hyphens cannot appear in imports).
 
-**Design rule:** streams hand off through files that obey `contracts/`, not through each other's code. Evaluation reads prediction tables only. Conformal prediction wraps any model's quantile output. Each architecture lives in its own file behind a shared interface.
+**Design rule:** streams hand off through files that obey `contracts/`, not through each other's code. Evaluation reads prediction tables only. Optional post-hoc conformal calibration can wrap any model's quantile output, but it is not part of the deployed pipeline. Each architecture lives in its own file behind a shared interface.
 
 ---
 
@@ -245,21 +244,13 @@ If you delete `data/`, run `uv run python -m uncertainty_aware_planner.data load
 
 All architectures are compared under identical conditions. These settings live in `configs/splits.yaml`, not in code.
 
-- **Splits:** rolling-origin by time. Train on 4 weeks, evaluate on the next 4 weeks, for 6 cut-off dates chosen at random and fixed in the config. Every split is chronological; random row-level splits are not used, to avoid leakage. The last training week is the conformal calibration set.
+- **Splits:** rolling-origin by time. Train on 4 weeks, evaluate on the next 4 weeks, for 6 cut-off dates chosen at random and fixed in the config. Every split is chronological; random row-level splits are not used, to avoid leakage. The last training week is held out as the calibration set used in the conformal calibration evaluation.
 - **Imputation scoring:** non-stockout hours only, since no ground truth exists for censored hours. Stockout (zero-valued) data is excluded from training and metrics.
 - **Seeds:** at least 3.
 - **Final evaluation:** train on the majority of the official training split and evaluate on the canonical test split (week 15).
 - **Hyperparameters:** kept as close to the dataset paper as possible.
 
-### Metrics and initial targets
-
-| Metric | Role | Target |
-|---|---|---|
-| WAPE | Error magnitude | Within 1 SD of published baseline (imputation 29.99%, forecasting 30.60%) |
-| WPE | Bias direction | Comparable to baseline (imputation -1.28%, forecasting +4.02%) |
-| PICP | Calibration | Mean above 80%; 95% is the nominal level aimed for by construction and conformalization |
-| MPIW | Sharpness | Lowest among qualifying models |
-| MASE | Client-requested | Informational and tie-breaker |
+### Metrics and targets
 
 - **WAPE**: weighted absolute percentage error, total absolute error divided by total actual demand.
 - **WPE**: the signed version of WAPE; it shows the direction of bias.
@@ -274,39 +265,48 @@ All architectures are compared under identical conditions. These settings live i
 | **Project metric** (used in production) | Take the absolute value of every residual, then sum. |
 | **Daily-pooled** (dataset authors) | Sum residuals within each day, take the absolute value of each daily total, then sum. Errors of opposite sign cancel within a day, which lowers WAPE. |
 
-The published targets above come from the authors' daily-pooled definition. The baseline numbers in [Reproducing the baseline](#reproducing-the-baseline) were also computed with the older daily-pooled evaluation, so they are not directly comparable to results under the project metric.
-
-**Decision rule:** the model that meets the WAPE and PICP requirements with the lowest MPIW, with WPE and MASE as tie-breakers. If nothing qualifies, conformalized DLinear is the reference and is deployed with its performance stated plainly.
+The published targets in the initial targets table below come from the authors' daily-pooled definition. The baseline numbers in [Reproducing the baseline](#reproducing-the-baseline) were also computed with the older daily-pooled evaluation, so they are not directly comparable to results under the project metric.
 
 **Slice:** the low-sales slice is store-product pairs with mean scaled demand below 1, defined as in the dataset authors' repository.
 
-**Initial Acceptance criteria**
-
-1. All models perform within 1 SD of published WAPE across 3 or more folds.
-2. All models have mean PICP above 80%.
-3. Deployed models have the lowest MPIW.
-4. The web interface has an SKU search bar and the 4 tabs described above.
-
-### Updated targets (Week 13)
+#### Current targets (Week 13)
 
 | Metric | Role | Target |
 |---|---|---|
-| MASE | Client-requested, Domain Standard | Lowest among qualifying models |
+| MASE | Client-requested, domain standard | Lowest among qualifying models |
 | PICP | Calibration | Mean above 80%; 95% is the nominal level aimed for by construction |
 | MPIW | Sharpness | Lowest among qualifying models |
 | WAPE | Error magnitude | Informational given flaws in author methodology and application to censored data |
 | WPE | Bias direction | Informational given flaws in author methodology and application to censored data |
 
+**Decision rule:** the model that meets the PICP requirement with the lowest MPIW and MASE. Nothing qualified under the initial targets (given flaws in WAPE and WPE), so the 3-quantile (2.5%, 50%, and 97.5%) DLinear is deployed.
 
-**Decision rule:** the model that meets the PICP requirement with the lowest MPIW and MASE. Nothing qualified according to prior targets (given flaws in WAPE/WPE), 3 Quantile (2.5%, 50%, and 97.5%) DLinear is deployed.
-
-**Slice:** the low-sales slice is store-product pairs with mean scaled demand below 1, defined as in the dataset authors' repository.
-
-**Updated Acceptance criteria**
+**Acceptance criteria**
 
 1. All models have mean PICP above 80%.
-2. Deployed models have the lowest MPIW and MASE
+2. Deployed models have the lowest MPIW and MASE.
 3. The web interface has an SKU search bar and the 4 tabs described above.
+
+#### Initial targets (superseded)
+
+Kept for reference only. These were set before we found that WAPE and WPE are poor metrics for heavily censored data and that the authors' WAPE pools errors by day (see the callout under [Official baseline number](#official-baseline-number-full-freshretailnet-50k)).
+
+| Metric | Role | Target |
+|---|---|---|
+| WAPE | Error magnitude | Within 1 SD of published baseline (imputation 29.99%, forecasting 30.60%) |
+| WPE | Bias direction | Comparable to baseline (imputation -1.28%, forecasting +4.02%) |
+| PICP | Calibration | Mean above 80%; 95% is the nominal level aimed for by construction and conformalization |
+| MPIW | Sharpness | Lowest among qualifying models |
+| MASE | Client-requested | Informational and tie-breaker |
+
+**Initial decision rule (superseded):** the model that meets the WAPE and PICP requirements with the lowest MPIW, with WPE and MASE as tie-breakers. If nothing qualifies, conformalized DLinear is the reference and is deployed with its performance stated plainly.
+
+**Initial acceptance criteria (superseded)**
+
+1. All models perform within 1 SD of published WAPE across 3 or more folds.
+2. All models have mean PICP above 80%.
+3. Deployed models have the lowest MPIW.
+4. The web interface has an SKU search bar and the 4 tabs described above.
 
 ### Leakage checks
 
@@ -328,7 +328,7 @@ The table lists where test information could reach training, and what the code d
 
 ## Reproducing the baseline
 
-**Baseline.** The baseline is the non-quantile DLinear imputation model, with the loss and architecture from the dataset paper repository (Feature Cards 1.1). It uses the same split and metric family as the planned quantile models:
+**Baseline.** The baseline is the non-quantile DLinear imputation model, with the loss and architecture from the dataset paper repository (Feature Cards 1.1). It uses the same split and metric family as the quantile models:
 
 - **Split:** the six rolling folds in `configs/splits.yaml`.
 - **Metric:** WAPE, with WPE for bias. The numbers below currently use the daily-pooled definition (see [Metrics and targets](#metrics-and-targets)).
@@ -371,7 +371,7 @@ Run it twice and the numbers are identical: seeds are set before every model bui
 | leaked (reference only): fit on the val window's visible hours | 42.07% ± 8.05 | −26.01% ± 17.95 | 9 seeds × 6 folds | `5709f5b` |
 
 > [!IMPORTANT]
-> The official baseline (45.69%) is well above the published imputation figure (29.99%), so it does not yet meet acceptance criterion 2. These numbers come from ad-hoc experimental scripts that are liable to break, and from the older daily-pooled WAPE evaluation. The gap exists because the authors allow for the pooling of errors on a per-day basis that partially cancel for their imputation evaluation, deflating absolute error estimates. WAPE and WPE are also known to be poor metrics for heavily censored data, hence why the standard of art is mean absolute scaled error. Criteria for model selection were developed prior to understanding these two facts.
+> The official baseline (45.69%) is well above the published imputation figure (29.99%), so it does not meet initial acceptance criterion 1 (superseded; see [Current targets](#current-targets-week-13)). These numbers come from ad-hoc experimental scripts that are liable to break, and from the older daily-pooled WAPE evaluation. The gap exists because the authors pool errors on a per-day basis, so errors partially cancel in their imputation evaluation and absolute error is deflated. WAPE and WPE are also known to be poor metrics for heavily censored data, which is why the field standard is mean absolute scaled error (MASE). The initial model-selection criteria were developed before these two facts were understood.
 
 Each row of `results/imputation/baseline_log.csv` records the commit, the model config and its SHA-256, the data revision and file SHA-256s, the split config SHA-256, the seeds, the hardware, and the source CSV (`experiments/gil/data/seventh_dlinear_baseline_experiment.csv`).
 
@@ -449,7 +449,10 @@ uv run python -m uncertainty_aware_planner.pipeline.reconstruct_demo_imputation_
 ### Daily demand
 
 From one imputation run:
-NOTE: This may take upwards of 16GB of RAM so plan accordingly
+
+> [!WARNING]
+> This step may need upwards of 16 GB of RAM, so plan accordingly.
+
 ```bash
 uv run python -m uncertainty_aware_planner.data daily \
     --imputed data/processed/imputed_hourly/<run-id>.parquet --run-id <run-id>
@@ -476,7 +479,7 @@ uv run python -m uncertainty_aware_planner.pipeline.evaluate_forecasting \
 
 ### Everything in one command
 
-Skips finished stages. `--dry-run` shows the plan; `--smoke` runs it on fixtures. This does not include the running of imputation (imputed data must be constructed beforehand according to file docstring and defaults to censored and not reconstructed data).
+Skips finished stages. `--dry-run` shows the plan; `--smoke` runs it on fixtures. This does not include running imputation: imputed data must be constructed beforehand, as described in the file docstring, and defaults to censored (not reconstructed) data.
 
 ```bash
 uv run python -m uncertainty_aware_planner.pipeline.run --experiment configs/experiments/dlinear_baseline_censored.yaml
@@ -485,7 +488,7 @@ sbatch slurm/run_experiment.sbatch configs/experiments/dlinear_baseline_censored
 
 ### Conformal calibration
 
-Split conformalized quantile regression, configured in `configs/conformal_prediction.yaml`. It is not part of `pipeline.run` yet. It writes calibrated copies and `conformal.json` (raw vs calibrated PICP/MPIW) to `data/processed/conformal/<imputation-run-id>/<run-id>/` for forecasts and `data/processed/conformal/<run-id>/` for imputation. This approach to conformal calibration relies on exchangeability, which is explicitly violated for time series data by design. It does not appear to improve aggregate coverage meaningfully and so is left out of the pipeline.
+Evaluated only; this is not part of `pipeline.run` or of the deployed pipeline. It is split conformalized quantile regression, configured in `configs/conformal_prediction.yaml`. It writes calibrated copies and `conformal.json` (raw vs calibrated PICP/MPIW) to `data/processed/conformal/<imputation-run-id>/<run-id>/` for forecasts and `data/processed/conformal/<run-id>/` for imputation. This approach relies on exchangeability, which time-series data violates by design, and it did not meaningfully improve aggregate coverage, so it is left out of the pipeline.
 
 ```bash
 # Forecasts
@@ -508,7 +511,7 @@ uv run python -m uncertainty_aware_planner.uq.conformal --report data/processed/
 
 ### Dashboard
 
-The dashboard reads `demand_daily`. If `results/dashboard/forecast_7day.csv` is not present, regenerate it first.
+The dashboard reads `demand_daily` for the daily views and the imputed hourly parquet for the hourly view. If `results/dashboard/forecast_7day.csv` is not present, regenerate it first.
 
 ```bash
 uv run python -m uncertainty_aware_planner.pipeline.generate_dlinear_forecast
@@ -542,7 +545,6 @@ uv run python -m uncertainty_aware_planner.pipeline.migrate_layout --imputation-
 - Delivery-time or lead-time forecasting
 - Stock decisions: no safety stock, reorder points, minimum stock, order amounts, or stock-level charts
 - Explanation scores (such as SHAP), "main reasons", per-product past coverage, or low-data flags in the dashboard
-- Hourly charts (models use hourly data; the dashboard shows daily views)
 - Live weather, private company data, pricing decisions, ranking stores or staff, or de-anonymizing codes
 
 ---
