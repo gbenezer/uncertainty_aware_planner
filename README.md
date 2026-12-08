@@ -196,6 +196,15 @@ uv run python -m uncertainty_aware_planner.data masks     # in-stock hours hidde
 uv run python -m uncertainty_aware_planner.pipeline.impute \
         --config configs/imputation_models/dlinear_imputation_quantile_median.yaml --seed 86400
 
+# Imputation evaluation: trains each imputation model per CV fold and scores it on the fold's validation split
+# (hidden in-stock hours from `data masks`). One unit = one (seed, fold, config); defaults to all seeds, folds 1-6 and
+# every config in configs/imputation_models/. Writes results/imputation/cv_folds/ (units/, cv_folds_runs.csv, cv_folds_metrics.csv).
+uv run python -m uncertainty_aware_planner.pipeline.evaluate_imputation \
+    --models dlinear_imputation_quantile_median --folds 1 --seeds 42
+
+# Rebuild the combined tables from the per-unit files (run once after the last job)
+uv run python -m uncertainty_aware_planner.pipeline.evaluate_imputation --collect-only
+
 # writes imputed_hourly/imp-none-censored.parquet containing just the censored data
 # that isn't reconstructed if comparison is required
 uv run python -m uncertainty_aware_planner.pipeline.censored    
