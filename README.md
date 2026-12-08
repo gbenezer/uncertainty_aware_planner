@@ -239,6 +239,10 @@ uv run python -m uncertainty_aware_planner.uq.conformal \
     --apply data/processed/imputed_hourly/<run-id>.parquet
 uv run python -m uncertainty_aware_planner.uq.conformal --report data/processed/conformal/<run-id>   # PICP/MPIW, reliability and ECE by sales slice, no refit
 
+# If results/dashboard/forecast_7day.csv is not present,
+# this regenerates the file
+uv run python -m uncertainty_aware_planner.pipeline.generate_dlinear_forecast
+
 # Dashboard (reads demand_daily)
 uv run streamlit run dashboard/app.py
 ```
