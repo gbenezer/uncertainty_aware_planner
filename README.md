@@ -107,6 +107,9 @@ Job scripts and environment setup live in `slurm/`. Use a laptop for tests and s
 
 To get from a fresh clone to the demonstration dashboard in a browser:
 
+> [!NOTE]
+> **Browser Visualization Doesn't Work with Explorer Cluster.** Because Streamlit requires a browser to display, and our dashboard is not natively available on a public website, this set of steps will only work on a local machine with a browser accessible via terminal. Current evaluation using the cluster hangs after the last step using Firefox with error `Rejecting WebSocket connection with disallowed Origin or Host header`.
+
 **Step 1: Set up the environment.** Follow [Quick start](#quick-start) through `uv sync --all-groups`.
 
 **Step 2: Download and initialize the data directory.**
