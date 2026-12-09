@@ -47,6 +47,41 @@ script is built to be stopped and restarted at any point:
   started with I = 0..N-1 split the work with no overlap. Use it when the
   cluster caps how many jobs may run at once.
 
+Outputs
+-------
+Every unit has a run_id of the form `<base id>__fold<N>`, where the base id comes
+from `ie.make_run_id(seed, model type, number of quantiles)`. Paths below are
+relative to the working directory (see the constants at the top of the script).
+
+* Per-unit results, written once when a unit finishes evaluation, in
+  `results/imputation/cv_folds/units/<run_id>/`:
+  - `metrics.csv`: the validation metrics in long format (a `run_id` column plus
+    the columns produced by `ie.evaluate_run`, with the same metrics and subsets
+    as `pretrained_model_eval.py`).
+  - `runs.csv`: one row of run metadata: run_id, the experiment metadata from
+    `ie.experiment_metadata`, execution datetime, seed, fold, eval_data
+    ("validation"), model type, quantiles and their count, training epochs /
+    seconds / sessions (summed over all jobs that trained the unit), config hash,
+    evaluation seconds, and the inference latency figures. It is written last,
+    so its existence marks the unit as done.
+* Combined tables, rebuilt from the per-unit files at the end of every invocation
+  (and by `--collect-only`), in `results/imputation/cv_folds/`:
+  - `cv_folds_runs.csv`: every finished unit's `runs.csv` row, one row per unit.
+  - `cv_folds_metrics.csv`: every finished unit's `metrics.csv`, concatenated.
+* Checkpoints, in `models/cv_folds/<run_id>/`: `model/` (one .pypots file per
+  quantile sub-model) and `state.json` (epochs done, cumulative training seconds,
+  slowest epoch, number of sessions, whether training is complete, config hash).
+  They are kept after a unit finishes. Transient `<run_id>.tmp` and `<run_id>.old`
+  directories exist only while a checkpoint is being swapped in; an interrupted
+  swap is repaired on the next start.
+* Failure records, in `results/imputation/cv_folds/failed/<run_id>.json`: one file
+  per unit that has raised, holding the failure count, time, error and traceback.
+  The file is removed when the unit later finishes.
+* Progress log on stdout (timestamped lines per unit and a final done / resumable /
+  abandoned summary) and the process exit code (0, 75 or 1, see above).
+* `--verify-resume` writes no result files: it logs PASS / FAIL for each check and
+  the two validation WAPEs, and exits 0 if all checks pass, 1 otherwise.
+
 Model API (the only coupling to the model classes). Written against the
 wrappers in models/imputation: the constructor takes the config dict, whose
 "epochs" is the total number of epochs; `fit(set)` fits every sub-model (one per
