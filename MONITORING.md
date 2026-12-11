@@ -122,7 +122,7 @@ gate    the candidate passes the shadow-to-canary gate (RELEASE_PLAN 3.1)
 **Trigger R2: input shift (investigate, do not retrain).**
 
 ```
-When    M5 fires (KS on 2+ covariates), M6 above 10 percentage points
+When    M5 fires (KS on 2+ covariates), M6 changes more than 10 percentage points
 over    two consecutive weekly reports
 then    on-call opens an investigation within 1 working day: confirm the data
         source is intact (M11), then judge whether the shift is harmful by
