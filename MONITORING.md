@@ -2,9 +2,7 @@
 
 Uncertainty-Aware Demand and Inventory Planning Tool, CS 6170 AI Capstone, Fall 2026
 
-**Status: draft.** Values marked *(provisional)* are proposals. `RELEASE_PLAN.md` lists its thresholds as TBD because no users or user history exist yet, and this document keeps that honesty: it fixes the signals, windows, owners and actions now, and flags every number that must be re-fit once real data exists.
-
-Test coverage is organised around the seven monitoring tests of the ML Test Score (Breck et al., 2017); see §7.
+**Status: hypothetical.** `RELEASE_PLAN.md` lists its thresholds as TBD because no users or user history exist yet, and this document keeps that honesty: it fixes the signals, windows, owners and actions now, and flags every number that must be re-fit once real data exists. Our group, at the Storyboard presentation, was explicitly told by the professor and students not to plan for retraining or monitoring because we were not planning to implement these originally. All monitoring is also hypothetical because it would require uncompensated work outside of the Development Contract.
 
 Companion documents: [`RELEASE_PLAN.md`](RELEASE_PLAN.md) (stages, gates, rollback), [`THREAT_MODEL.md`](THREAT_MODEL.md) (adversarial threats; several alerts below are its detection hooks), [`README.md`](README.md) (metrics and data).
 
@@ -13,13 +11,13 @@ Companion documents: [`RELEASE_PLAN.md`](RELEASE_PLAN.md) (stages, gates, rollba
 ## 1. Scope and assumptions
 
 - **Serving pattern.** The system is published as data through a dashboard (`RELEASE_PLAN.md` §1). Monitoring therefore watches the published artifacts (`forecast_7day.csv`, the daily demand tables, the dashboard override table) and the pipeline that makes them. There is no live inference endpoint.
-- **Prototype reality.** The project is offline on a fixed public snapshot (2024-03-28 to 2024-07-02). Until there is a live feed, every monitor below runs on held-out weeks: the calibration week (2024-06-19 to 06-25) and the test week (2024-06-26 to 07-02) stand in for "recent production data", and the training window stands in for the reference.
-- **What is monitored.** Feature 2 (7-day forecast with 95% interval) is the primary subject, because it is what planners see. Feature 1 (demand imputation) is monitored secondarily, because Feature 2 trains on the demand it recovers.
+- **Prototype reality.** The project is offline on a fixed public snapshot (2024-03-28 to 2024-07-02). Monitoring work is not covered by the Development Contract, and would necessitate term re-negotiation. Even this document is not graded, covered by the syllabus, or otherwise compensated. As such, the majority is generated using Claude, audited by humans post-output.
+- **What could be monitored.** Feature 2 (7-day forecast with 95% interval) is the primary subject, because it is what planners see. Feature 1 (demand imputation) is monitored secondarily, because Feature 2 trains on the demand it recovers.
 - **Metric roles** follow the README's current targets: MASE and the interval metrics (PICP, MPIW) decide; WAPE and WPE are tracked for information only, because they are poor metrics on heavily censored data and the two WAPE definitions in use give different numbers. State which WAPE definition any reported figure uses.
 
 ---
 
-## 2. What we monitor
+## 2. What we would hypothetically monitor
 
 Every signal has an owner and a defined action. Signals marked **gate** also appear in the canary step checks of `RELEASE_PLAN.md` §3.2, and are evaluated overall and split by low-demand and high-demand items, with released stores compared against non-released stores.
 
@@ -46,8 +44,6 @@ Notes on specific rows:
 
 - **M3.** The 25% band is a placeholder. Fit it from the spread across the six rolling folds, remembering the README's caveat that the folds overlap, so that spread understates the true uncertainty.
 - **M10.** Revenue is not in the dataset (no prices or costs). It is a store-system measure that can only exist once there is a live deployment. In the prototype it is **not measurable**; the release plan should say so rather than imply otherwise.
-- **O1 (open).** `RELEASE_PLAN.md` §4.1 lists "predicted stockout frequency" as a shadow metric, but neither the README nor the pipeline defines or computes it. Until the team defines it, M6 (observed stockout flags) is the nearest measurable proxy.
-- **M12.** The three quantile outputs come from separately trained checkpoints (`q002`, `q050`, `q098`), so nothing in training forces them to stay ordered. A crossed interval has negative width and breaks M2 and M3 silently. If crossing is found, document the fix (for example sorting the three outputs) and version it with the model.
 - **M13.** There are at least two known skews. (1) Observed weather is used for the forecast days in training and scoring, but serving would only have a weather forecast (README open risk): measure and report it rather than just alerting on it. (2) The dashboard has its own `data.py` and `reconstruction.py`; if either recomputes demand from the hourly data, diff-test it against the pipeline's `data daily` output on the same rows. Log run and example identifiers so the comparison is exact.
 - **M16.** A model can be unbiased and still bad, but bias on a slice is a cheap canary that works without waiting for a full score, and quantile-level calibration is the natural bias check for an interval forecaster. WPE stays informational for model selection (README); here it is used only as a canary.
 - **Interpretation.** A detectable shift is not automatically a harmful one. M5 to M7 raise an *investigation*; only label-based signals (M1, M2) trigger *retraining*. See §4.4.
@@ -95,13 +91,11 @@ Virtual drift still matters here: it pushes the model into regions it rarely saw
 
 Because labels are late and biased, M5 to M7 (label-free) are the early-warning layer, and M1 and M2 (label-based) are the confirmation layer.
 
-### 4.3 Detectors
+### 4.3 Hypothetical Detectors
 
 **Label-free (early warning).**
 
 - Two-sample Kolmogorov-Smirnov test per covariate, recent 7 days vs the reference window. Reference = the training window of the deployed model. Minimum n: 200 store-product-days per covariate test.
-- Domain classifier: train a model to separate reference rows from recent rows. If its AUC is no better than chance (about 0.5), there is no detectable shift. Alert level AUC > 0.70 *(provisional)*.
-- Delay: up to the 7-day window plus the weekly report cadence, so about 1 to 2 weeks.
 
 **Label-based (confirmation).** One-sided CUSUM on the daily score, as in the survey:
 
@@ -180,119 +174,4 @@ A retrained model is approved by the panel of domain experts in inventory stocki
 
 ## 5. Detector run (gate evidence)
 
-The project gate requires the detector to run at least once, on the held-out test week or on logged inputs, with its output committed.
-
-- **Input.** The test-week forecast tables (see "Forecast evaluation" in the README) and the training-window covariates.
-- **Command.** *To be added.* Place the script at `experiments/<owner>/drift_check.py` and make it write `results/monitoring/drift_check_<run-id>.csv` containing, per covariate, the KS statistic and p-value, the domain-classifier AUC, and the daily CUSUM trace with `e0`, `delta`, `lambda` recorded.
-- **Result.** *Not yet run.* Once run, paste the headline figures here: the measured `e0` per slice, whether any alarm fired, the day it fired, and the commit hash.
-
-Because the held-out week sits straight after the training window with the same observed weather, expect no alarm. A clean run mainly proves the detector executes end to end. To prove it can *fire*, also run it once on a deliberately shifted copy of the inputs (for example, discounts or weather shifted by a few standard deviations) and commit that output as a positive control.
-
----
-
-## 6. From alert to action
-
-| Alert | First action | Rollback reference |
-|---|---|---|
-| M1 or M2 alarm at released stores | Run R1; for affected stores, tell employees to use unaugmented historical data for the coming week | `RELEASE_PLAN.md` §4.2, steps 1 to 4 |
-| M3 band breach | Check M5 and M6 for the cause; compare intervals to the previous model version | §4.2 if confirmed |
-| M5 to M7 band breach | Run R2 | None unless R1 or R3 follows |
-| M8 to M10 gate breach during canary | Hold the next doubling step; investigate | §4.2; re-release only after the three re-release conditions are met |
-| M11 mismatch | Run R3; stop the pipeline | §4.1 steps 1 and 2 (roll back the data versions) |
-| M12 NaN, infinity or crossing | Block the model from serving; keep the previous version | §4.1 step 3 |
-| M13 unexpected skew | Investigate the two code paths; do not release until they agree | None; fix before release |
-| M14 stale model or stage output | Re-run the stalled stage; if the model is stale, start R1 | None |
-| M15 compute regression | Compare against the previous data, feature and model versions to find the cause | None unless it blocks the pipeline |
-| M16 bias or calibration breach | Treat as an early M1 or M2; check M5 to M7 for the cause | §4.2 if confirmed |
-
-A rollback restores a model, not its thresholds or upstream data. Version the alert thresholds with the model that they were fitted to.
-
----
-
-## 7. Alignment with the ML Test Score (Breck et al., 2017)
-
-The rubric has 28 tests in four sections: Data, Model, Infra and Monitoring. A test earns half a point if it is run manually with the results documented and distributed, and a full point if a system runs it automatically and repeatedly. Points are summed within each section, and the **final score is the minimum of the four section scores**, so the weakest section sets the score. This document is the Monitoring section's evidence.
-
-### 7.1 The seven monitoring tests, mapped
-
-| Rubric test | Our signal | Note |
-|---|---|---|
-| Monitor 1: dependency changes result in notification | M11, §7.4 | Hash checks catch a changed dataset file, but nobody is *notified* of upstream changes. Add owners per dependency (below) |
-| Monitor 2: data invariants hold for inputs | M5, M6, M11 | Needs a written schema first (Data 1): expected ranges and rates for discount, flags, weather and sales |
-| Monitor 3: training and serving are not skewed | M13 | The rubric calls this the most important and least implemented test; the weather gap is our known case |
-| Monitor 4: models are not too stale | M14 | Needs the staleness curve (§7.3) to set the limit |
-| Monitor 5: models are numerically stable | M12 | Includes quantile crossing, specific to this project |
-| Monitor 6: no compute regression | M15 | The 16 GB `data daily` step is the obvious slow-leak candidate |
-| Monitor 7: prediction quality has not regressed | M1, M2, M3, M16 | Label delay and the stockout bias (§4.2) apply |
-
-### 7.2 Self-assessment (estimate; verify against the repository)
-
-Scores follow the rubric's 0 / 0.5 / 1 convention. They are estimated from the README and release plan only; the team should confirm each one against the code before quoting a figure.
-
-| Section | Test | Pts | Basis |
-|---|---|---|---|
-| Data | 1 Schema | 0.5 | Calendar and duplicate validators and hash checks run at load; no value-range schema |
-| | 2 Features beneficial | 0.5 | Ablations exist in `results/forecasting/` (manual, documented) |
-| | 3 Feature cost | 0 | Not assessed |
-| | 4 Meta-level requirements | 0 | "Fields we keep" is documented, not programmatically enforced |
-| | 5 Privacy controls | n/a | Public, anonymized data with no personal information; revisit if private store data is used |
-| | 6 New features quickly | 0 | Not assessed |
-| | 7 Feature code tested | 1 | `tests/data/` mirrors `src/` (verify coverage of aggregation and masking code) |
-| | **Section total** | **2.0** | |
-| Model | 1 Specs reviewed and checked in | 0.5 | Configs in the repository with run logs; confirm a review habit |
-| | 2 Offline and online metrics correlate | 0 | No online metrics exist in the prototype |
-| | 3 Hyperparameters tuned | 0 | Deliberately kept close to the dataset paper |
-| | 4 Staleness impact known | 0 | Not measured (§7.3) |
-| | 5 Simpler model not better | 1 | Baseline and moving-average variants are evaluated |
-| | 6 Quality on important slices | 1 | Per-slice evaluation, including the low-sales slice |
-| | 7 Inclusion tested | 0 | No store-size or region slicing yet (see `THREAT_MODEL.md` T9) |
-| | **Section total** | **2.5** | |
-| Infra | 1 Training reproducible | 1 | Seeds, deterministic mode and a run-twice smoke test |
-| | 2 Model specs unit tested | 1 | `tests/models/` (verify) |
-| | 3 Pipeline integration tested | 1 | `pipeline.run --smoke` on fixtures |
-| | 4 Quality validated before serving | 0.5 | Gate defined in the release plan, not automated |
-| | 5 Debuggable on one example | 0 | No single-example trace tool |
-| | 6 Canary before serving | 0 | Designed in the release plan, not yet exercised |
-| | 7 Rollback works | 0 | Designed; becomes 0.5 once the timed rehearsal is recorded in the release plan |
-| | **Section total** | **3.5** | |
-| Monitoring | 1 Dependency notification | 0.5 | Pinned revision and hashes detect a changed source |
-| | 2 Data invariants | 0.5 | Validators on training data only |
-| | 3 Skew | 0 | |
-| | 4 Staleness | 0 | |
-| | 5 Numerical stability | 0 | |
-| | 6 Compute regression | 0 | |
-| | 7 Quality regression | 0 | Offline evaluation only |
-| | **Section total** | **1.0** | |
-
-**Estimated score: 1.0** (the minimum), in the rubric's "(0, 1]: not totally untested, but worth considering serious holes in reliability" band. That matches the task at hand: Monitoring is the weakest section, so it is where effort raises the score.
-
-**Target for the capstone.** The rubric says different systems at different stages may reasonably aim at different points. For an offline prototype, aim for the "(2, 3] reasonably tested" band by *automating* M12 (Monitor 5), M14 (Monitor 4), M16 (Monitor 7) and a schema check feeding M5 and M6 (Monitor 2). That lifts Monitoring to about 3. After that the Data section (2.0) becomes the binding minimum, and the cheapest gains there are a written schema (Data 1) and a documented feature-cost note (Data 3).
-
-### 7.3 Staleness curve (Model 4)
-
-The six rolling folds already give the data for the rubric's "age-versus-quality curve": evaluate a model trained at an earlier cut-off on progressively later weeks and plot MASE and PICP against model age. Use it to (a) set the M14 limit, (b) decide how often R1 retraining can be allowed, and (c) check the claim in §4.4 that scheduled retraining would hide drift. The folds overlap by design, so report the curve with that caveat.
-
-### 7.4 Dependencies and who watches them (Monitor 1)
-
-The rubric warns against assuming an upstream owner will notice problems that matter to *us* (its Section VII.B): a supplier validates for its own needs, not ours. For each dependency, a named person subscribes to its announcements and reviews any change before it reaches a release.
-
-| Dependency | What a change could do | Watcher |
-|---|---|---|
-| FreshRetailNet-50K on the Hub (pinned revision) | Different rows or flag semantics | Data pipeline engineers |
-| PyPOTS, PyTorch and other packages in `uv.lock` | Changed numerics or checkpoint format | Model maintainers |
-| Weather source (live deployment only) | Different units, coverage or update time | Data pipeline engineers |
-| Store systems feeding sales and stockout flags (live deployment only) | Changed definition of a stockout hour | Store managers with data pipeline engineers |
-
----
-
-## 8. Open items
-
-1. Fit every *(provisional)* number from real post-release data. Until then, the band widths and the 25%, 10-point and 3-sigma rules are placeholders.
-2. Define "predicted stockout frequency" (M12) or drop it from the release plan.
-3. Decide how revenue (M10) would be obtained, or state that it is out of reach for the prototype.
-4. Measure the weather gap: re-score the forecast with a lagged or noised weather input to estimate how optimistic the current error numbers are (README open risk).
-5. Run the detector (§5), commit the output, and fill in `e0`.
-6. Write the input schema (expected ranges and rates per feature) that M5, M6 and the rubric's Data 1 and Monitor 2 all depend on.
-7. Check for quantile crossing in the existing forecasts and checkpoints (M12), and diff-test the dashboard's demand reconstruction against `data daily` (M13).
-8. Compute the staleness curve from the six folds (§7.3) and use it to replace the provisional 4-week limit.
-9. Confirm the self-assessment scores in §7.2 against the code before quoting the overall figure.
+As stated previously, coding a detector and implementing it on a static research prototype is outside of the Development Contract scope and would require term re-negotiation. Until the terms are re-negotiated, we will not be doing free labor even for points.
