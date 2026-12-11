@@ -37,15 +37,12 @@ Every signal has an owner and a defined action. Signals marked **gate** also app
 | M12 | **Numerical validity** | NaN or infinity in training loss, weights or outputs; negative forecasts; **quantile crossing** (the 2.5%, 50% and 97.5% outputs must be ordered) | every training run and forecast file | Any NaN or infinity: stop. Crossing share above 1% of forecasts: alert | No | Model maintainers |
 | M13 | **Training/serving skew** | Same example, same feature computed on the training path and the serving path; count of skewed features and of examples per skewed feature | each release, then a weekly sample | Any skewed feature other than the known weather gap: alert | No | Data pipeline engineers |
 | M14 | **Staleness** | Age of the deployed model and of each stage output (imputed hourly data, daily demand, forecast file) | daily | Alert above 4 weeks, replaced by the limit from the staleness curve (§7.3) once measured | No | Model maintainers |
-| M15 | **Compute performance** | Training time, `data daily` peak RAM (about 16 GB today), forecast generation time, dashboard load time, sliced by data and model version | each run | Alert on more than 25% regression against the previous version | No | Data pipeline engineers |
-| M16 | **Prediction bias and quantile calibration** | Signed error (WPE) and the share of actuals falling below each of the 2.5%, 50% and 97.5% outputs, per slice | weekly | Alert if the share below the median is outside 40 to 60%, the lower-tail share is above 5%, or the upper-tail share is below 95% | Yes | Model maintainers |
 
 Notes on specific rows:
 
 - **M3.** The 25% band is a placeholder. Fit it from the spread across the six rolling folds, remembering the README's caveat that the folds overlap, so that spread understates the true uncertainty.
 - **M10.** Revenue is not in the dataset (no prices or costs). It is a store-system measure that can only exist once there is a live deployment. In the prototype it is **not measurable**; the release plan should say so rather than imply otherwise.
 - **M13.** There are at least two known skews. (1) Observed weather is used for the forecast days in training and scoring, but serving would only have a weather forecast (README open risk): measure and report it rather than just alerting on it. (2) The dashboard has its own `data.py` and `reconstruction.py`; if either recomputes demand from the hourly data, diff-test it against the pipeline's `data daily` output on the same rows. Log run and example identifiers so the comparison is exact.
-- **M16.** A model can be unbiased and still bad, but bias on a slice is a cheap canary that works without waiting for a full score, and quantile-level calibration is the natural bias check for an interval forecaster. WPE stays informational for model selection (README); here it is used only as a canary.
 - **Interpretation.** A detectable shift is not automatically a harmful one. M5 to M7 raise an *investigation*; only label-based signals (M1, M2) trigger *retraining*. See §4.4.
 
 ---
