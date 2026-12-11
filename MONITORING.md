@@ -23,46 +23,31 @@ Every signal has an owner and a defined action. Signals marked **gate** also app
 
 | ID | Signal | Definition | Window | Alert rule *(provisional)* | Needs labels? | Owner |
 |---|---|---|---|---|---|---|
-| M1 | **Forecast error (MASE)** gate | MASE on stockout-free store-product-days, per demand slice | daily, rolled over 7 days | CUSUM alarm (see §4.3) | Yes | Model maintainers |
-| M2 | **Interval coverage (PICP)** gate | Share of actuals inside the 95% interval | 14 days | Warn below 90%; alert below 80% (the README floor). Miss-rate control chart per §4.3 | Yes | Model maintainers |
+| M1 | **Forecast error (MASE)** gate | MASE on stockout-free store-product-days, per demand slice | daily, rolled over 7 days | CUSUM alarm (see §3.3) | Yes | Model maintainers |
+| M2 | **Interval coverage (PICP)** gate | Share of actuals inside the 95% interval | 14 days | Warn below 90%; alert below 80% (the README floor). Miss-rate control chart per §3.3 | Yes | Model maintainers |
 | M3 | **Interval width (MPIW)** gate | Mean width of the 95% interval | 14 days | Alert if it moves more than 25% from the reference. Too narrow means overconfident, too wide means useless | No (width), Yes (interpretation) | Model maintainers |
 | M4 | WAPE and WPE (informational) | Project definition, never daily-pooled | weekly | Track only; never a gate | Yes | Model maintainers |
 | M5 | **Input drift** | Two-sample test per covariate (discount, activity, holiday share, weather) against the reference window | 7 days vs reference | Investigate if KS p < 0.01 on 2 or more covariates | No | Data pipeline engineers |
-| M6 | **Censoring rate** | Share of store-product-hours flagged out of stock; share of zero-sales days; by slice | daily | Investigate if it moves more than 3 standard deviations from its 28-day mean | No | Data pipeline engineers |
-| M7 | **Imputed share of demand** | Fraction of daily demand that is reconstructed rather than observed, per store-product | weekly | Investigate if the portfolio median moves more than 10 points | No | Data pipeline engineers |
-| M8 | **Manual override rate** gate | Override requests per store per week, and share of series overridden | weekly | Sudden increase vs non-released stores; threshold TBD per release plan | No | Store managers, model maintainers |
-| M9 | **Stockout-hour frequency** gate | Stockout hours per store-product, released vs non-released stores | weekly | Increase vs non-released stores; threshold TBD | No | Store managers |
-| M10 | **Revenue** gate | Revenue at released vs non-released stores | weekly | Sudden decrease; threshold TBD | n/a | Store managers |
-| M11 | **Pipeline integrity** | Data SHA-256 against `configs/data.yaml`; run-log commit, config hash and model version; age of `forecast_7day.csv` | every run | Any mismatch, or forecast file older than 7 days: stop and page | No | Data pipeline engineers |
-| M12 | **Numerical validity** | NaN or infinity in training loss, weights or outputs; negative forecasts; **quantile crossing** (the 2.5%, 50% and 97.5% outputs must be ordered) | every training run and forecast file | Any NaN or infinity: stop. Crossing share above 1% of forecasts: alert | No | Model maintainers |
-| M13 | **Training/serving skew** | Same example, same feature computed on the training path and the serving path; count of skewed features and of examples per skewed feature | each release, then a weekly sample | Any skewed feature other than the known weather gap: alert | No | Data pipeline engineers |
-| M14 | **Staleness** | Age of the deployed model and of each stage output (imputed hourly data, daily demand, forecast file) | daily | Alert above 4 weeks, replaced by the limit from the staleness curve (§7.3) once measured | No | Model maintainers |
+| M6 | **Imputed share of demand** | Fraction of daily demand that is reconstructed rather than observed, per store-product | weekly | Investigate if the portfolio median moves more than 10 points | No | Data pipeline engineers |
+| M7 | **Manual override rate** gate | Override requests per store per week, and share of series overridden | weekly | Sudden increase vs non-released stores; threshold TBD per release plan | No | Store managers, model maintainers |
+| M8 | **Stockout-hour frequency** gate | Stockout hours per store-product, released vs non-released stores | weekly | Increase vs non-released stores; threshold TBD | No | Store managers |
+| M9 | **Pipeline integrity** | Data SHA-256 against `configs/data.yaml`; run-log commit, config hash and model version; age of `forecast_7day.csv` | every run | Any mismatch, or forecast file older than 7 days: stop and page | No | Data pipeline engineers |
+| M10 | **Numerical validity** | NaN or infinity in training loss, weights or outputs; negative forecasts | every training run and forecast file | Any NaN or infinity: stop. Crossing share above 1% of forecasts: alert | No | Model maintainers |
+| M11 | **Staleness** | Age of the deployed model and of each stage output (imputed hourly data, daily demand, forecast file) | daily | Alert above 4 weeks | No | Model maintainers |
 
 Notes on specific rows:
 
 - **M3.** The 25% band is a placeholder. Fit it from the spread across the six rolling folds, remembering the README's caveat that the folds overlap, so that spread understates the true uncertainty.
-- **M10.** Revenue is not in the dataset (no prices or costs). It is a store-system measure that can only exist once there is a live deployment. In the prototype it is **not measurable**; the release plan should say so rather than imply otherwise.
-- **M13.** There are at least two known skews. (1) Observed weather is used for the forecast days in training and scoring, but serving would only have a weather forecast (README open risk): measure and report it rather than just alerting on it. (2) The dashboard has its own `data.py` and `reconstruction.py`; if either recomputes demand from the hourly data, diff-test it against the pipeline's `data daily` output on the same rows. Log run and example identifiers so the comparison is exact.
-- **Interpretation.** A detectable shift is not automatically a harmful one. M5 to M7 raise an *investigation*; only label-based signals (M1, M2) trigger *retraining*. See §4.4.
+- **Interpretation.** A detectable shift is not automatically a harmful one. Only label-based signals (M1, M2) trigger *retraining*. See §3.4.
+
 
 ---
 
-## 3. Who looks, and what makes them look
-
-An alert that nobody reads is the Knight Capital failure (97 emails, none designed as alerts). Therefore:
-
-1. **One alert path.** All signals above write to one weekly monitoring report committed to `results/monitoring/`. Alerts at *alert* level (not *warn*) additionally notify the on-call model maintainer directly.
-2. **Named on-call.** One model maintainer is on call each week (rotating). The on-call owns acknowledging every alert within 1 working day and recording the decision in the report.
-3. **Weekly review.** The on-call reviews the full report even when nothing fired, and signs it. A report with no sign-off is itself an alert.
-4. **Day 30 test.** After a model reaches 100% of stores, the same process continues unchanged. The release does not end monitoring.
-
----
-
-## 4. Drift
+## 3. Drift
 
 This section is the drift card for **Feature 2, the 7-day forecast**. The imputation model is covered where it feeds Feature 2.
 
-### 4.1 What drifts
+### 3.1 What drifts
 
 **Both distributions can change.** In the notation p(X, y) = p(y | X) p(X):
 
@@ -77,7 +62,7 @@ This section is the drift card for **Feature 2, the 7-day forecast**. The imputa
 
 Virtual drift still matters here: it pushes the model into regions it rarely saw during training. Real drift moves the correct answer and cannot be fixed by retraining on more of the old data.
 
-### 4.2 Labels
+### 3.2 Labels
 
 | Question | Answer |
 |---|---|
@@ -88,13 +73,9 @@ Virtual drift still matters here: it pushes the model into regions it rarely saw
 
 Because labels are late and biased, M5 to M7 (label-free) are the early-warning layer, and M1 and M2 (label-based) are the confirmation layer.
 
-### 4.3 Hypothetical Detectors
+### 3.3 Hypothetical Label-Based Detectors
 
-**Label-free (early warning).**
-
-- Two-sample Kolmogorov-Smirnov test per covariate, recent 7 days vs the reference window. Reference = the training window of the deployed model. Minimum n: 200 store-product-days per covariate test.
-
-**Label-based (confirmation).** One-sided CUSUM on the daily score, as in the survey:
+One-sided CUSUM on the daily score, as in the survey:
 
 ```
 x_t = MASE_t - e0          # e0 = reference MASE on the held-out week (per slice)
@@ -117,15 +98,16 @@ alarm if g_t > lambda; then reset g_t to 0
 
 **Known limit.** The reference period has no full seasonal cycle, so a legitimate seasonal change will trip these detectors. Refresh `e0` and the reference window at every release, and treat the first seasonal turn as an expected investigation.
 
-### 4.4 Retraining triggers
+### 3.4 Retraining triggers
 
 A retrained model is a new release and takes the same path as any other (`RELEASE_PLAN.md` §2). Retraining is **informed**, not scheduled blindly: a fixed weekly retrain would hide drift by absorbing it without anyone seeing it.
 
 **Trigger R1: performance (retrain).**
 
 ```
-When    the daily MASE CUSUM (M1), per demand slice, crosses lambda
-        (or the miss-rate chart for M2 reaches "out of control")
+When    the daily MASE CUSUM (M1), per demand slice, crosses lambda; 
+        miss-rate chart for M2 reaches "out of control"; stockout frequency or
+        manual override frequency reach their TBD thresholds
 over    a window of at least 14 days since the current model was released
 with    n >= 500 scored store-product-days per day
 then    page the on-call model maintainer; train a candidate on the most
@@ -140,8 +122,7 @@ gate    the candidate passes the shadow-to-canary gate (RELEASE_PLAN 3.1)
 **Trigger R2: input shift (investigate, do not retrain).**
 
 ```
-When    M5 fires (KS on 2+ covariates, or domain AUC > 0.70) or M6/M7
-        moves beyond its band
+When    M5 fires (KS on 2+ covariates), M6 above 10 percentage points, any other unlisted metric
 over    two consecutive weekly reports
 then    on-call opens an investigation within 1 working day: confirm the data
         source is intact (M11), then judge whether the shift is harmful by
@@ -150,9 +131,9 @@ owner   data pipeline engineers
 gate    none, until the investigation concludes retraining is needed (then R1)
 ```
 
-**Trigger R3: integrity (stop).** Any M11 mismatch, or an unexplained jump in M6/M7 with no matching change in M5, is treated as a possible data-integrity problem (see `THREAT_MODEL.md`, T1 and T2), not as drift. The pipeline stops and the previous data version is restored per `RELEASE_PLAN.md` §4.
+**Trigger R3: integrity (stop).** Any M11 mismatch, or an unexplained jump in M6/M7 with no matching change in M5, is treated as a possible data-integrity problem, not as drift. The pipeline stops and the previous data version is restored per `RELEASE_PLAN.md` §4.
 
-### 4.5 Feedback loops
+### 3.5 Feedback loops
 
 Our output *does* reach our future data, in three ways:
 
@@ -163,12 +144,12 @@ Our output *does* reach our future data, in three ways:
 | Manual overrides, then training | **Direct, if wired in** | The dashboard lets users override daily historical demand. If overrides were later used as training data, a few users could steer the model | Overrides are logged and kept out of training and evaluation unless a maintainer reviews and admits them (M8 watches their rate) |
 | Store actions, then sales, then forecasts of those stores | **Hidden** (two systems influencing each other through the world) | Forecast-driven stocking changes the demand the next forecast is trained on | Compare released vs non-released stores (already the canary design), which gives an outcome unaffected by our forecasts |
 
-### 4.6 Human approval
+### 3.6 Human approval
 
 A retrained model is approved by the panel of domain experts in inventory stocking and long-term planning plus the model maintainers (`RELEASE_PLAN.md` §3.1), against: the qualitative visualization review, agreement that imputation and forecast quality are acceptable, and no worse M1, M2 and M3 than the current model on each slice. The approver is never the person who ran the retraining alone.
 
 ---
 
-## 5. Detector run (gate evidence)
+## 4. Detector run (gate evidence)
 
 As stated previously, coding a detector and implementing it on a static research prototype is outside of the Development Contract scope and would require term re-negotiation. Until the terms are re-negotiated, we will not be doing free labor even for points.
