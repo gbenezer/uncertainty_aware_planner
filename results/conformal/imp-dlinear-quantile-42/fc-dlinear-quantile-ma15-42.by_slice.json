@@ -1,0 +1,203 @@
+{
+  "run_id": "imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42",
+  "feature": "forecasting",
+  "alpha": 0.05,
+  "qhat": 0.10582141876220685,
+  "n_check": 206562,
+  "fitted_report": "/Users/vishnu/uncertainty_aware_planner/data/processed/conformal/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/conformal.json",
+  "check_by_slice": {
+    "all": {
+      "n": 206562,
+      "raw": {
+        "picp": {
+          "value": 0.9394210798956221,
+          "coverage_gap": -0.010578920104377887,
+          "n_picp": 206557
+        },
+        "mpiw": {
+          "value": 1.9456034660828252,
+          "median": 1.5266774743795395,
+          "std": 2.220246040074055,
+          "n_mpiw": 206557
+        }
+      },
+      "calibrated": {
+        "picp": {
+          "value": 0.9608011154036077,
+          "coverage_gap": 0.01080111540360773,
+          "n_picp": 206562
+        },
+        "mpiw": {
+          "value": 2.1219410192583648,
+          "median": 1.7157550439238545,
+          "std": 2.2312604725428655,
+          "n_mpiw": 206562
+        }
+      },
+      "tails": {
+        "raw": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.03369448398059662
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.9731025067534202
+            }
+          ],
+          "ece": 0.005295988613588175,
+          "n": 206562
+        },
+        "calibrated": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.018715930326003816
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.9795170457296114
+            }
+          ],
+          "ece": 0.005400557701803805,
+          "n": 206562
+        }
+      }
+    },
+    "low_sales": {
+      "n": 153208,
+      "raw": {
+        "picp": {
+          "value": 0.9553417576105686,
+          "coverage_gap": 0.005341757610568654,
+          "n_picp": 153208
+        },
+        "mpiw": {
+          "value": 1.4765395857299886,
+          "median": 1.437888741493225,
+          "std": 0.31603809962171986,
+          "n_mpiw": 153208
+        }
+      },
+      "calibrated": {
+        "picp": {
+          "value": 0.9753472403529841,
+          "coverage_gap": 0.02534724035298419,
+          "n_picp": 153208
+        },
+        "mpiw": {
+          "value": 1.64150703990344,
+          "median": 1.6065779298543927,
+          "std": 0.3468977393416487,
+          "n_mpiw": 153208
+        }
+      },
+      "tails": {
+        "raw": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.02564487494125633
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.9809866325518249
+            }
+          ],
+          "ece": 0.003315753746540648,
+          "n": 153208
+        },
+        "calibrated": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.010828416270690826
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.986175656623675
+            }
+          ],
+          "ece": 0.012673620176492106,
+          "n": 153208
+        }
+      }
+    },
+    "high_sales": {
+      "n": 53354,
+      "raw": {
+        "picp": {
+          "value": 0.8936999756321581,
+          "coverage_gap": -0.05630002436784187,
+          "n_picp": 53349
+        },
+        "mpiw": {
+          "value": 3.292664122910459,
+          "median": 2.3167365193367004,
+          "std": 4.043883083600672,
+          "n_mpiw": 53349
+        }
+      },
+      "calibrated": {
+        "picp": {
+          "value": 0.9190313753420549,
+          "coverage_gap": -0.030968624657945032,
+          "n_picp": 53354
+        },
+        "mpiw": {
+          "value": 3.5015251012205293,
+          "median": 2.528339600563049,
+          "std": 4.045138772663807,
+          "n_mpiw": 53354
+        }
+      },
+      "tails": {
+        "raw": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.05680923642088691
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.9504629456085767
+            }
+          ],
+          "ece": 0.028173145406155096,
+          "n": 53354
+        },
+        "calibrated": {
+          "reliability": [
+            {
+              "bound": "lower",
+              "nominal": 0.025,
+              "observed": 0.04136522097687146
+            },
+            {
+              "bound": "upper",
+              "nominal": 0.975,
+              "observed": 0.9603965963189264
+            }
+          ],
+          "ece": 0.01548431232897253,
+          "n": 53354
+        }
+      }
+    }
+  },
+  "slices": "/Users/vishnu/uncertainty_aware_planner/data/processed/slices.parquet",
+  "config_path": "configs/conformal_prediction.yaml",
+  "git_commit": "9e234b29574d8e0c5648cc1b9d38977bfda30987",
+  "created_at_utc": "2026-12-12T23:12:51+00:00"
+}

@@ -39,3 +39,4 @@ scored_at_utc,model_id,imputation_run_id,protocol,point,seeds,n_tables,tables_sh
 2026-11-16T02:30:24+00:00,fc-dlinear-baseline,imp-none-censored,paper,q500,2025 2026 2027,3,c59b4573d82e92243041a17dd4ec3fcd299f7921da0445efb3533b0dfad9db85,0.3151302247287319
 2026-11-16T02:30:24+00:00,fc-dlinear-plus,imp-none-censored,paper,q500,2025 2026 2027,3,2fffce34ae7be3b8cbca6d69a500ae01c914afd5e404d4cd854b60de1ca61371,0.3050574588619657
 2026-11-16T02:30:24+00:00,fc-tft-quantile,imp-none-censored,paper,q500,2025,1,a19afb2f6370fa975d3dacb7e9927ead13a1bd9500ebde03174ae9ebfb47b84a,0.31629322986347624
+2026-12-12T23:12:58+00:00,fc-dlinear-quantile-ma15,imp-dlinear-quantile-42,project,q500,42,1,883ea13d93fc36253f3e6a0e5b06a117a95d8bb923ec993b3ddb7b7daa6add96,0.3090296391126865

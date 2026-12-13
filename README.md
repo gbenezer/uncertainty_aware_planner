@@ -21,10 +21,11 @@ A research prototype that recovers demand hidden by stockouts, forecasts store-p
 7. [Data](#data)
 8. [Experiment design](#experiment-design)
 9. [Reproducing the baseline](#reproducing-the-baseline)
-10. [Pipeline reference](#pipeline-reference)
-11. [Troubleshooting](#troubleshooting)
-12. [Out of scope](#out-of-scope)
-13. [Attribution](#attribution)
+10. [Reproducing the final results](#reproducing-the-final-results)
+11. [Pipeline reference](#pipeline-reference)
+12. [Troubleshooting](#troubleshooting)
+13. [Out of scope](#out-of-scope)
+14. [Attribution](#attribution)
 
 ---
 
@@ -400,6 +401,84 @@ Both differences are within the spread across seeds on that fold: 34.6% to 67.4%
 
 ---
 
+## Reproducing the final results
+
+The final report's results tables (Section 7) come from two experiments, one per feature. The smoke-test subset is not defined in the rubric, so we use a single cross-validation fold as a stand-in.
+
+### Imputation results
+
+From the repository root on Explorer, after [Quick start](#quick-start) and the data commands under [Pipeline reference](#pipeline-reference):
+
+```bash
+mkdir -p experiments/gil/job_logs
+sbatch experiments/gil/submission_script_evaluate_imputation.sh
+```
+
+It trains and scores every imputation config on all seeds and folds, and writes `results/imputation/cv_folds/`.
+
+> [!CAUTION]
+> This submission script is informal and AI-generated, and it is liable to break. It runs the full experiment, not the smoke-test subset. For a single fold, use the `evaluate_imputation` command with `--folds 1` in [Imputation (Feature 1)](#imputation-feature-1).
+
+### Forecasting results: one command on the smoke-test subset
+
+```bash
+uv run python -m uncertainty_aware_planner.pipeline.reproduce_forecasting
+```
+
+The subset is cross-validation fold 1 and seed 2025, plus that seed's final model, which forecasts the calibration and test weeks. The command:
+
+1. **Runs the forecasters trained on recorded sales.** It runs `pipeline.run` for `configs/experiments/dlinear_baseline_censored.yaml`, `dlinear_plus_censored.yaml` and `dlinear_quantile_censored.yaml`, through the forecast stage. On a fresh clone this first downloads the pinned data and builds the censored daily table. That step needs about 16 GB of RAM (see [Daily demand](#daily-demand)).
+2. **Rescores the deployed forecaster without retraining it.** It uses the committed test-week table, `data/processed/forecast/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_test.parquet`.
+3. **Scores everything and compares it with the committed numbers.** Scoring uses `pipeline.evaluate_forecasting`, with the median (`q500`) as the point forecast. Outputs go to `data/runs/reproduce_forecasting/` (gitignored), so the committed results are not overwritten. MASE, WAPE, WPE, PICP and MPIW over all products are compared with `results/forecasting/`. It prints `MATCH` or `MISMATCH` for each model and split, and exits with status 1 on a mismatch.
+
+On a laptop CPU it takes about 7 minutes once the daily table exists. Options:
+- `--with-tft` adds the TFT, which is slow without a GPU.
+- `--fold` and `--seed` pick another fold or seed.
+
+A value matches when it is within 0.001 or 0.5% of the committed one; for WPE, a signed number near zero, the margin is 0.002.
+
+On a laptop CPU we checked this from scratch: all 33 compared values matched, in 6.6 minutes. Five more values, the 3-quantile DLinear's calibration-week scores, have no committed number to compare with. Most reruns differ from the committed Explorer GPU runs only in about the fifth decimal. The exception is the 3-quantile DLinear's test-week WPE: −2.40% on the laptop against −2.54% committed. Its other metrics on that run matched.
+
+The output ends with:
+
+```
+fc-dlinear-quantile-ma15   test    MATCH        mase 0.9151 (committed 0.9151); wape 0.3090 (committed 0.3090); wpe 0.0170 (committed 0.0170); picp95 0.9394 (committed 0.9394); mpiw95 1.9456 (committed 1.9456)
+
+MATCH: 33 of 33 compared values within tolerance (5 without a committed value); outputs in data/runs/reproduce_forecasting
+```
+
+**Full experiments.** These write `results/forecasting/<imputation-run-id>/project/`.
+
+```bash
+# All 6 folds and 3 seeds of a forecaster trained on recorded sales
+# (dlinear_baseline_censored, dlinear_plus_censored, dlinear_quantile_censored or tft_censored)
+uv run python -m uncertainty_aware_planner.pipeline.run --experiment configs/experiments/dlinear_baseline_censored.yaml
+sbatch slurm/run_experiment.sbatch configs/experiments/tft_censored.yaml   # the TFT, on an Explorer GPU
+
+# Retrain the deployed forecaster. It needs demand_daily/imp-dlinear-quantile-42.parquet:
+# Steps 3-4 of "From zero to dashboard"
+uv run python -m uncertainty_aware_planner.pipeline.forecast \
+    --config configs/forecasting_models/dlinear_forecasting_quantile_ma15_20_epochs.yaml \
+    --demand-daily data/processed/demand_daily/imp-dlinear-quantile-42.parquet --seed 42
+
+# Score the deployed forecaster, with the post-hoc conformal check (report Section 7)
+uv run python -m uncertainty_aware_planner.uq.conformal \
+    --calib data/processed/forecast/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_calib.parquet \
+    --apply data/processed/forecast/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_test.parquet
+uv run python -m uncertainty_aware_planner.pipeline.evaluate_forecasting --point q500 \
+    --tables data/processed/conformal/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_test.parquet
+
+# Disaggregated error analysis (report Section 8)
+uv run python experiments/vishnu/forecast_error_analysis.py
+```
+
+Committed outputs:
+- deployed forecaster's scores: `results/forecasting/imp-dlinear-quantile-42/project/`;
+- its conformal check: `results/conformal/imp-dlinear-quantile-42/`;
+- the Section 8 breakdown: `results/forecasting/imp-dlinear-quantile-42/error_analysis.csv`.
+
+---
+
 ## Pipeline reference
 
 Each stage reads the previous stage's output and writes to `data/` (gitignored). Settings live in `configs/`; models that train take `--seed`. Run these on a laptop for small checks and on Explorer for full runs (`slurm/README.md`). Every run writes a run-log record (data version, git commit, config, seed) so any result can be reproduced.
@@ -459,21 +538,27 @@ uv run python -m uncertainty_aware_planner.data daily \
 
 ### Forecasting (Feature 2)
 
-One seed and one fold per run. Omit `--fold` for the final model; add `--smoke` for a tiny CPU check. Configs: `temporal_fusion_transformer.yaml`, `dlinear_forecasting_baseline.yaml` (a port of the dataset authors' DLinear; CPU, minutes), and `dlinear_forecasting_plus.yaml`. Outputs go to `data/processed/forecast/<imputation-run-id>/<run-id>/`.
+One seed and one fold per run. Omit `--fold` for the final model; add `--smoke` for a tiny CPU check. Outputs go to `data/processed/forecast/<imputation-run-id>/<run-id>/`.
+
+Configs in `configs/forecasting_models/`:
+- `dlinear_forecasting_baseline.yaml`: a port of the dataset authors' DLinear; runs on CPU in minutes.
+- `dlinear_forecasting_plus.yaml`: the improved point forecaster.
+- `dlinear_forecasting_quantile*.yaml`: the 3-quantile DLinear. `dlinear_forecasting_quantile_ma15_20_epochs.yaml` is the deployed forecaster.
+- `temporal_fusion_transformer.yaml`: the TFT.
 
 ```bash
 uv run python -m uncertainty_aware_planner.pipeline.forecast \
     --config configs/forecasting_models/dlinear_forecasting_baseline.yaml \
-    --demand-daily data/processed/demand_daily/<run-id>.parquet --seed 2025 --fold 1
+    --demand-daily data/processed/demand_daily/<imputation-run-id>.parquet --seed 2025 --fold 1
 ```
 
 ### Forecast evaluation
 
-WAPE, WPE, MASE, and PICP/MPIW per sales slice, against raw sales on stockout-free days (`CONTRACTS.md` 2.10), with the published targets and the acceptance verdicts. Writes `results/forecasting/<run-id>/<protocol>/`.
+WAPE, WPE, MASE, and PICP/MPIW per sales slice, against raw sales on stockout-free days (`CONTRACTS.md` 2.10), with the published targets and the acceptance verdicts. Writes `results/forecasting/<imputation-run-id>/<protocol>/`. Quantile models are scored on their median: add `--point q500`.
 
 ```bash
 uv run python -m uncertainty_aware_planner.pipeline.evaluate_forecasting \
-    --tables "data/processed/forecast/<run-id>/fc-dlinear-baseline-*/*.parquet" --protocol project
+    --tables "data/processed/forecast/<imputation-run-id>/fc-dlinear-baseline-*/*.parquet" --protocol project
 ```
 
 ### Everything in one command

@@ -1,13 +1,14 @@
 """Generate 7-day DLinear 3-quantile forecasts from a saved checkpoint.
 
 Run from the repository root:
-    uv run python generate_dlinear_forecast.py
+    uv run python -m uncertainty_aware_planner.pipeline.generate_dlinear_forecast
 
 Optional:
-    uv run python generate_dlinear_forecast.py --store-id 0 --product-id 4
+    uv run python -m uncertainty_aware_planner.pipeline.generate_dlinear_forecast --store-id 0 --product-id 4
 
-The default uses 70 days ending on the most recent date in the daily
-Parquet file. Forecasts are on the same scale as the training target.
+The default uses the 70 days ending on --end-date (2024-06-25, the last day
+before the test week), so the forecast covers 2024-06-26 to 2024-07-02.
+Forecasts are on the same scale as the training target.
 """
 
 from __future__ import annotations
@@ -56,7 +57,7 @@ def arguments() -> argparse.Namespace:
     parser.add_argument(
         "--end-date",
         default="2024-06-25",
-        help="Last historical date, YYYY-MM-DD (default: latest data date)",
+        help="Last historical date, YYYY-MM-DD (default: 2024-06-25, the day before the test week)",
     )
     parser.add_argument(
         "--series-output",

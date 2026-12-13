@@ -1,0 +1,27 @@
+# DLinear 3-quantile forecaster (dlinear_forecasting_quantile.yaml: quantiles 0.025 / 0.5 / 0.975, moving
+# average 7) on censored demand, project protocol: the "DLinear 3Q, MA 7, recorded sales" row of the final
+# report's results tables. The committed results come from seed 2025.
+#   python -m uncertainty_aware_planner.pipeline.run --experiment configs/experiments/dlinear_quantile_censored.yaml
+name: dlinear_quantile_censored
+data_config: configs/data.yaml
+
+imputation:
+  run_id: imp-none-censored
+  # censored: built by the pipeline (pipeline.censored); imputed: data/processed/imputed_hourly/<run_id>.parquet
+  # must already exist (written by pipeline/impute.py)
+  source: censored
+
+forecast:
+  config: configs/forecasting_models/dlinear_forecasting_quantile.yaml
+  seeds: [2025]
+  folds: [1, 2, 3, 4, 5, 6]
+  final_parts: [calib, test]
+  # project | paper (paper: train through the calibration week, test only, *_paper_split folders, no folds)
+  protocol: project
+
+evaluate:
+  # q500: the median from the run directory, as every quantile model is scored
+  point: q500
+  truth: data/processed/demand_daily/imp-none-censored.parquet
+  slices: data/processed/slices.parquet
+  out: results/forecasting  # metrics in <out>/<imputation run id>/<protocol>/

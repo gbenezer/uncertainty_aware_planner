@@ -1,0 +1,4 @@
+feature,model_id,imputation_run_id,protocol,point,fold,seed,split,slice,value,n
+forecasting,fc-dlinear-quantile-ma15,imp-dlinear-quantile-42,project,q500,,42,test,all,0.309764654420473,206562
+forecasting,fc-dlinear-quantile-ma15,imp-dlinear-quantile-42,project,q500,,42,test,low_sales,0.4006953542995349,153208
+forecasting,fc-dlinear-quantile-ma15,imp-dlinear-quantile-42,project,q500,,42,test,high_sales,0.24457253785365576,53354
