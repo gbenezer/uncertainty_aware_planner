@@ -326,7 +326,7 @@ The table lists where test information could reach training, and what the code d
 
 ---
 
-## Reproducing the baseline
+## Reproducing the imputation baseline
 
 **Baseline.** The baseline is the non-quantile DLinear imputation model, with the loss and architecture from the dataset paper repository (Feature Cards 1.1). It uses the same split and metric family as the quantile models:
 
@@ -363,7 +363,7 @@ Run it twice and the numbers are identical: seeds are set before every model bui
 > [!NOTE]
 > The smoke test does not use the project WAPE metric. It uses daily pooling, which deflates WAPE (see [Metrics and targets](#metrics-and-targets)).
 
-### Official baseline number (full FreshRetailNet-50K)
+### Initial baseline number (full FreshRetailNet-50K) (superceded and partially removed)
 
 | Variant | WAPE, mean ± sd | WPE, mean ± sd | Runs | Commit |
 |---|---|---|---|---|
@@ -371,35 +371,19 @@ Run it twice and the numbers are identical: seeds are set before every model bui
 | leaked (reference only): fit on the val window's visible hours | 42.07% ± 8.05 | −26.01% ± 17.95 | 9 seeds × 6 folds | `5709f5b` |
 
 > [!IMPORTANT]
-> The official baseline (45.69%) is well above the published imputation figure (29.99%), so it does not meet initial acceptance criterion 1 (superseded; see [Current targets](#current-targets-week-13)). These numbers come from ad-hoc experimental scripts that are liable to break, and from the older daily-pooled WAPE evaluation. The gap exists because the authors pool errors on a per-day basis, so errors partially cancel in their imputation evaluation and absolute error is deflated. WAPE and WPE are also known to be poor metrics for heavily censored data, which is why the field standard is mean absolute scaled error (MASE). The initial model-selection criteria were developed before these two facts were understood.
+> The initial baseline (45.69%) is well above the published imputation figure (29.99%), so it does not meet initial acceptance criterion 1 (superseded; see [Current targets](#current-targets-week-13)). These numbers come from ad-hoc experimental scripts that have already broken, and from an older daily-pooled WAPE evaluation function that does not exist anymore. The gap exists because the authors pool errors on a per-day basis, so errors partially cancel in their imputation evaluation and absolute error is deflated; we have removed this functionality as it is flawed from an interpretation standpoint. WAPE and WPE are also known to be poor metrics for heavily censored data, which is why the field standard is mean absolute scaled error (MASE). The initial model-selection criteria were developed before these two facts were understood.
 
-Each row of `results/imputation/baseline_log.csv` records the commit, the model config and its SHA-256, the data revision and file SHA-256s, the split config SHA-256, the seeds, the hardware, and the source CSV (`experiments/gil/data/seventh_dlinear_baseline_experiment.csv`).
+Each row of `results/imputation/baseline_log.csv` records the commit, the model config and its SHA-256, the data revision and file SHA-256s, the split config SHA-256, the seeds, the hardware, and the source CSV (`experiments/gil/data/seventh_dlinear_baseline_experiment.csv`; has been deemed unnecessary and so has been removed).
 
-To regenerate the official number, run this on Explorer (one GPU, about 6 hours) from the repository root:
+To reproduce the original dataset authors' flawed numbers, clone their repository from [here](https://github.com/Dingdong-Inc/frn-50k-baseline), follow their environment setup, and then follow:
 
-```bash
-uv run python -m uncertainty_aware_planner.data load    # downloads the pinned revision and checks its SHA-256
-uv run python -m uncertainty_aware_planner.data masks   # writes data/processed/eval_masks.parquet
-mkdir -p experiments/gil/job_logs
-# the script skips (seed, fold) pairs already in its results CSV, so move the logged one aside first
-mv experiments/gil/data/seventh_dlinear_baseline_experiment.csv experiments/gil/data/seventh_dlinear_baseline_experiment.logged.csv
-sbatch experiments/gil/submission_script.sh
+```
+cd latent_demand_recovery/exp
+# Conduct MNAR evaluation on different models with various artificial missing rates,
+python app.py --model DLinear --missing_rate 0.3
 ```
 
-### Hardware sensitivity
-
-Reruns of the same seed on Explorer have given identical numbers: seed 86400, fold 1 is 0.51325065 in each of `first_` to `fourth_dlinear_baseline_experiment.csv`.
-
-Other hardware takes a different training path. We re-ran seed 86400, fold 1 on a laptop CPU:
-
-| Variant | Laptop CPU | Logged on GPU |
-|---|---|---|
-| not_leaked | 42.93% | 42.31% |
-| leaked | 49.83% | 43.25% |
-
-Both differences are within the spread across seeds on that fold: 34.6% to 67.4% for not_leaked. Compare full-data numbers on Explorer GPUs only. The smoke test is the exact run-twice check.
-
----
+The output should be approximately what is reported for imputation in the paper for DLinear WAPE, but about one order of magnitude larger WPE than stated in the paper.
 
 ## Reproducing the final results
 
