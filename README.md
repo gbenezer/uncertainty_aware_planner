@@ -20,11 +20,12 @@ A research prototype that recovers demand hidden by stockouts, forecasts store-p
 6. [Repository layout](#repository-layout)
 7. [Data](#data)
 8. [Experiment design](#experiment-design)
-9. [Reproducing the baseline](#reproducing-the-baseline)
-10. [Pipeline reference](#pipeline-reference)
-11. [Troubleshooting](#troubleshooting)
-12. [Out of scope](#out-of-scope)
-13. [Attribution](#attribution)
+9. [Reproducing the imputation baseline](#reproducing-the-imputation-baseline)
+10. [Reproducing the final results](#reproducing-the-final-results)
+11. [Pipeline reference](#pipeline-reference)
+12. [Troubleshooting](#troubleshooting)
+13. [Out of scope](#out-of-scope)
+14. [Attribution](#attribution)
 
 ---
 
@@ -67,7 +68,7 @@ A web dashboard (Streamlit) serves the best-performing model. It has an SKU sear
 | Python | 3.12 (installed by uv if missing) |
 | Laptop (tests, smoke run, small samples) | CPU is enough; the smoke run takes about 10 s |
 | `data daily` step | About 16 GB of RAM |
-| Full-data runs | Northeastern Explorer cluster, one GPU; the official baseline takes about 6 hours |
+| Full-data runs | Northeastern Explorer cluster, one GPU; full imputation runs take several hours |
 | PyTorch build | Linux and Windows get the CUDA 12.8 build (it also runs on CPU-only machines); macOS gets the standard PyPI build (CPU / Apple MPS) |
 | Credentials | None. The dataset is public. |
 
@@ -264,7 +265,7 @@ All architectures are compared under identical conditions. These settings live i
 | **Project metric** (used in production) | Take the absolute value of every residual, then sum. |
 | **Daily-pooled** (dataset authors) | Sum residuals within each day, take the absolute value of each daily total, then sum. Errors of opposite sign cancel within a day, which lowers WAPE. |
 
-The published targets in the initial targets table below come from the authors' daily-pooled definition. The baseline numbers in [Reproducing the baseline](#reproducing-the-baseline) were also computed with the older daily-pooled evaluation, so they are not directly comparable to results under the project metric.
+The published targets in the initial targets table below come from the authors' daily-pooled definition. The baseline numbers in [Reproducing the imputation baseline](#reproducing-the-imputation-baseline) were also computed with the older daily-pooled evaluation, so they are not directly comparable to results under the project metric.
 
 **Slice:** the low-sales slice is store-product pairs with mean scaled demand below 1, defined as in the dataset authors' repository.
 
@@ -288,7 +289,7 @@ The published targets in the initial targets table below come from the authors' 
 
 #### Initial targets (superseded)
 
-Kept for reference only. These were set before we found that WAPE and WPE are poor metrics for heavily censored data and that the authors' WAPE pools errors by day (see the callout under [Official baseline number](#official-baseline-number-full-freshretailnet-50k)).
+Kept for reference only. These were set before we found that WAPE and WPE are poor metrics for heavily censored data and that the authors' WAPE pools errors by day (see the callout under [Initial baseline number](#initial-baseline-number-full-freshretailnet-50k-superseded-and-partially-removed)).
 
 | Metric | Role | Target |
 |---|---|---|
@@ -325,7 +326,7 @@ The table lists where test information could reach training, and what the code d
 
 ---
 
-## Reproducing the baseline
+## Reproducing the imputation baseline
 
 **Baseline.** The baseline is the non-quantile DLinear imputation model, with the loss and architecture from the dataset paper repository (Feature Cards 1.1). It uses the same split and metric family as the quantile models:
 
@@ -362,7 +363,7 @@ Run it twice and the numbers are identical: seeds are set before every model bui
 > [!NOTE]
 > The smoke test does not use the project WAPE metric. It uses daily pooling, which deflates WAPE (see [Metrics and targets](#metrics-and-targets)).
 
-### Official baseline number (full FreshRetailNet-50K)
+### Initial baseline number (full FreshRetailNet-50K) (superseded and partially removed)
 
 | Variant | WAPE, mean ± sd | WPE, mean ± sd | Runs | Commit |
 |---|---|---|---|---|
@@ -370,33 +371,97 @@ Run it twice and the numbers are identical: seeds are set before every model bui
 | leaked (reference only): fit on the val window's visible hours | 42.07% ± 8.05 | −26.01% ± 17.95 | 9 seeds × 6 folds | `5709f5b` |
 
 > [!IMPORTANT]
-> The official baseline (45.69%) is well above the published imputation figure (29.99%), so it does not meet initial acceptance criterion 1 (superseded; see [Current targets](#current-targets-week-13)). These numbers come from ad-hoc experimental scripts that are liable to break, and from the older daily-pooled WAPE evaluation. The gap exists because the authors pool errors on a per-day basis, so errors partially cancel in their imputation evaluation and absolute error is deflated. WAPE and WPE are also known to be poor metrics for heavily censored data, which is why the field standard is mean absolute scaled error (MASE). The initial model-selection criteria were developed before these two facts were understood.
+> The initial baseline (45.69%) is well above the published imputation figure (29.99%), so it does not meet initial acceptance criterion 1 (superseded; see [Current targets](#current-targets-week-13)). These numbers come from ad-hoc experimental scripts that have already broken, and from an older daily-pooled WAPE evaluation function that does not exist anymore. The gap exists because the authors pool errors on a per-day basis, so errors partially cancel in their imputation evaluation and absolute error is deflated; we have removed this functionality as it is flawed from an interpretation standpoint. WAPE and WPE are also known to be poor metrics for heavily censored data, which is why the field standard is mean absolute scaled error (MASE). The initial model-selection criteria were developed before these two facts were understood.
 
-Each row of `results/imputation/baseline_log.csv` records the commit, the model config and its SHA-256, the data revision and file SHA-256s, the split config SHA-256, the seeds, the hardware, and the source CSV (`experiments/gil/data/seventh_dlinear_baseline_experiment.csv`).
+Each row of `results/imputation/baseline_log.csv` records the commit, the model config and its SHA-256, the data revision and file SHA-256s, the split config SHA-256, the seeds, the hardware, and the source CSV (`experiments/gil/data/seventh_dlinear_baseline_experiment.csv`; has been deemed unnecessary and so has been removed).
 
-To regenerate the official number, run this on Explorer (one GPU, about 6 hours) from the repository root:
+To reproduce the original dataset authors' flawed numbers, clone their repository from [here](https://github.com/Dingdong-Inc/frn-50k-baseline), follow their environment setup, and then follow:
 
-```bash
-uv run python -m uncertainty_aware_planner.data load    # downloads the pinned revision and checks its SHA-256
-uv run python -m uncertainty_aware_planner.data masks   # writes data/processed/eval_masks.parquet
-mkdir -p experiments/gil/job_logs
-# the script skips (seed, fold) pairs already in its results CSV, so move the logged one aside first
-mv experiments/gil/data/seventh_dlinear_baseline_experiment.csv experiments/gil/data/seventh_dlinear_baseline_experiment.logged.csv
-sbatch experiments/gil/submission_script.sh
+```
+cd latent_demand_recovery/exp
+# Conduct MNAR evaluation on different models with various artificial missing rates,
+python app.py --model DLinear --missing_rate 0.3
 ```
 
-### Hardware sensitivity
+The output should be approximately what is reported for imputation in the paper for DLinear WAPE, but about one order of magnitude larger WPE than stated in the paper.
 
-Reruns of the same seed on Explorer have given identical numbers: seed 86400, fold 1 is 0.51325065 in each of `first_` to `fourth_dlinear_baseline_experiment.csv`.
+---
 
-Other hardware takes a different training path. We re-ran seed 86400, fold 1 on a laptop CPU:
+## Reproducing the final results
 
-| Variant | Laptop CPU | Logged on GPU |
-|---|---|---|
-| not_leaked | 42.93% | 42.31% |
-| leaked | 49.83% | 43.25% |
+The final report's results tables (Section 7) come from two experiments, one per feature. The smoke-test subset is not defined in the rubric, so we use a single cross-validation fold as a stand-in.
 
-Both differences are within the spread across seeds on that fold: 34.6% to 67.4% for not_leaked. Compare full-data numbers on Explorer GPUs only. The smoke test is the exact run-twice check.
+### Imputation results
+
+From the repository root on Explorer, after [Quick start](#quick-start) and the data commands under [Pipeline reference](#pipeline-reference):
+
+```bash
+mkdir -p experiments/gil/job_logs
+sbatch experiments/gil/submission_script_evaluate_imputation.sh
+```
+
+It trains and scores every imputation config on all seeds and folds, and writes `results/imputation/cv_folds/`.
+
+> [!CAUTION]
+> This submission script is informal and AI-generated, and it is liable to break. It runs the full experiment, not the smoke-test subset. For a single fold, use the `evaluate_imputation` command with `--folds 1` in [Imputation (Feature 1)](#imputation-feature-1).
+
+### Forecasting results: one command on the smoke-test subset
+
+```bash
+uv run python -m uncertainty_aware_planner.pipeline.reproduce_forecasting
+```
+
+The subset is cross-validation fold 1 and seed 2025, plus that seed's final model, which forecasts the calibration and test weeks. The command:
+
+1. **Runs the forecasters trained on recorded sales.** It runs `pipeline.run` for `configs/experiments/dlinear_baseline_censored.yaml`, `dlinear_plus_censored.yaml` and `dlinear_quantile_censored.yaml`, through the forecast stage. On a fresh clone this first downloads the pinned data and builds the censored daily table. That step needs about 16 GB of RAM (see [Daily demand](#daily-demand)).
+2. **Rescores the deployed forecaster without retraining it.** It uses the committed test-week table, `data/processed/forecast/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_test.parquet`.
+3. **Scores everything and compares it with the committed numbers.** Scoring uses `pipeline.evaluate_forecasting`, with the median (`q500`) as the point forecast. Outputs go to `data/runs/reproduce_forecasting/` (gitignored), so the committed results are not overwritten. MASE, WAPE, WPE, PICP and MPIW over all products are compared with `results/forecasting/`. It prints `MATCH` or `MISMATCH` for each model and split, and exits with status 1 on a mismatch.
+
+On a laptop CPU it takes about 7 minutes once the daily table exists. Options:
+- `--with-tft` adds the TFT, which is slow without a GPU.
+- `--fold` and `--seed` pick another fold or seed.
+
+A value matches when it is within 0.001 or 0.5% of the committed one; for WPE, a signed number near zero, the margin is 0.002.
+
+On a laptop CPU we checked this from scratch: all 33 compared values matched, in 6.6 minutes. Five more values, the 3-quantile DLinear's calibration-week scores, have no committed number to compare with. Most reruns differ from the committed Explorer GPU runs only in about the fifth decimal. The exception is the 3-quantile DLinear's test-week WPE: −2.40% on the laptop against −2.54% committed. Its other metrics on that run matched.
+
+The output ends with:
+
+```
+fc-dlinear-quantile-ma15   test    MATCH        mase 0.9151 (committed 0.9151); wape 0.3090 (committed 0.3090); wpe 0.0170 (committed 0.0170); picp95 0.9394 (committed 0.9394); mpiw95 1.9456 (committed 1.9456)
+
+MATCH: 33 of 33 compared values within tolerance (5 without a committed value); outputs in data/runs/reproduce_forecasting
+```
+
+**Full experiments.** These write `results/forecasting/<imputation-run-id>/project/`.
+
+```bash
+# All 6 folds and 3 seeds of a forecaster trained on recorded sales
+# (dlinear_baseline_censored, dlinear_plus_censored, dlinear_quantile_censored or tft_censored)
+uv run python -m uncertainty_aware_planner.pipeline.run --experiment configs/experiments/dlinear_baseline_censored.yaml
+sbatch slurm/run_experiment.sbatch configs/experiments/tft_censored.yaml   # the TFT, on an Explorer GPU
+
+# Retrain the deployed forecaster. It needs demand_daily/imp-dlinear-quantile-42.parquet:
+# Steps 3-4 of "From zero to dashboard"
+uv run python -m uncertainty_aware_planner.pipeline.forecast \
+    --config configs/forecasting_models/dlinear_forecasting_quantile_ma15_20_epochs.yaml \
+    --demand-daily data/processed/demand_daily/imp-dlinear-quantile-42.parquet --seed 42
+
+# Score the deployed forecaster, with the post-hoc conformal check (report Section 7)
+uv run python -m uncertainty_aware_planner.uq.conformal \
+    --calib data/processed/forecast/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_calib.parquet \
+    --apply data/processed/forecast/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_test.parquet
+uv run python -m uncertainty_aware_planner.pipeline.evaluate_forecasting --point q500 \
+    --tables data/processed/conformal/imp-dlinear-quantile-42/fc-dlinear-quantile-ma15-42/final_test.parquet
+
+# Disaggregated error analysis (report Section 8)
+uv run python experiments/vishnu/forecast_error_analysis.py
+```
+
+Committed outputs:
+- deployed forecaster's scores: `results/forecasting/imp-dlinear-quantile-42/project/`;
+- its conformal check: `results/conformal/imp-dlinear-quantile-42/`;
+- the Section 8 breakdown: `results/forecasting/imp-dlinear-quantile-42/error_analysis.csv`.
 
 ---
 
@@ -459,21 +524,27 @@ uv run python -m uncertainty_aware_planner.data daily \
 
 ### Forecasting (Feature 2)
 
-One seed and one fold per run. Omit `--fold` for the final model; add `--smoke` for a tiny CPU check. Configs: `temporal_fusion_transformer.yaml`, `dlinear_forecasting_baseline.yaml` (a port of the dataset authors' DLinear; CPU, minutes), and `dlinear_forecasting_plus.yaml`. Outputs go to `data/processed/forecast/<imputation-run-id>/<run-id>/`.
+One seed and one fold per run. Omit `--fold` for the final model; add `--smoke` for a tiny CPU check. Outputs go to `data/processed/forecast/<imputation-run-id>/<run-id>/`.
+
+Configs in `configs/forecasting_models/`:
+- `dlinear_forecasting_baseline.yaml`: a port of the dataset authors' DLinear; runs on CPU in minutes.
+- `dlinear_forecasting_plus.yaml`: the improved point forecaster.
+- `dlinear_forecasting_quantile*.yaml`: the 3-quantile DLinear. `dlinear_forecasting_quantile_ma15_20_epochs.yaml` is the deployed forecaster.
+- `temporal_fusion_transformer.yaml`: the TFT.
 
 ```bash
 uv run python -m uncertainty_aware_planner.pipeline.forecast \
     --config configs/forecasting_models/dlinear_forecasting_baseline.yaml \
-    --demand-daily data/processed/demand_daily/<run-id>.parquet --seed 2025 --fold 1
+    --demand-daily data/processed/demand_daily/<imputation-run-id>.parquet --seed 2025 --fold 1
 ```
 
 ### Forecast evaluation
 
-WAPE, WPE, MASE, and PICP/MPIW per sales slice, against raw sales on stockout-free days (`CONTRACTS.md` 2.10), with the published targets and the acceptance verdicts. Writes `results/forecasting/<run-id>/<protocol>/`.
+WAPE, WPE, MASE, and PICP/MPIW per sales slice, against raw sales on stockout-free days (`CONTRACTS.md` 2.10), with the published targets and the acceptance verdicts. Writes `results/forecasting/<imputation-run-id>/<protocol>/`. Quantile models are scored on their median: add `--point q500`.
 
 ```bash
 uv run python -m uncertainty_aware_planner.pipeline.evaluate_forecasting \
-    --tables "data/processed/forecast/<run-id>/fc-dlinear-baseline-*/*.parquet" --protocol project
+    --tables "data/processed/forecast/<imputation-run-id>/fc-dlinear-baseline-*/*.parquet" --protocol project
 ```
 
 ### Everything in one command
@@ -533,7 +604,7 @@ uv run python -m uncertainty_aware_planner.pipeline.migrate_layout --imputation-
 |---|---|
 | `data load` stops with a hash mismatch | The download does not match the pinned revision recorded in `configs/data.yaml`. Delete `data/` and run `load` again. |
 | `data daily` is killed or runs out of memory | It needs about 16 GB of RAM. Use a larger machine or Explorer. |
-| Full-data numbers differ from the logged ones | Different hardware takes a different training path. Compare full-data numbers on Explorer GPUs only (see [Hardware sensitivity](#hardware-sensitivity)). |
+| Full-data numbers differ from the logged ones | Different hardware takes a different training path. Compare full-data numbers on Explorer GPUs only. |
 | Smoke test prints `MISMATCH` | Check that `uv sync --all-groups` completed and the Python version matches `.python-version`. The run checks the environment and fixture hashes first, so read the first failure it reports. |
 
 ---
