@@ -20,7 +20,7 @@ A research prototype that recovers demand hidden by stockouts, forecasts store-p
 6. [Repository layout](#repository-layout)
 7. [Data](#data)
 8. [Experiment design](#experiment-design)
-9. [Reproducing the baseline](#reproducing-the-baseline)
+9. [Reproducing the imputation baseline](#reproducing-the-imputation-baseline)
 10. [Reproducing the final results](#reproducing-the-final-results)
 11. [Pipeline reference](#pipeline-reference)
 12. [Troubleshooting](#troubleshooting)
@@ -68,7 +68,7 @@ A web dashboard (Streamlit) serves the best-performing model. It has an SKU sear
 | Python | 3.12 (installed by uv if missing) |
 | Laptop (tests, smoke run, small samples) | CPU is enough; the smoke run takes about 10 s |
 | `data daily` step | About 16 GB of RAM |
-| Full-data runs | Northeastern Explorer cluster, one GPU; the official baseline takes about 6 hours |
+| Full-data runs | Northeastern Explorer cluster, one GPU; full imputation runs take several hours |
 | PyTorch build | Linux and Windows get the CUDA 12.8 build (it also runs on CPU-only machines); macOS gets the standard PyPI build (CPU / Apple MPS) |
 | Credentials | None. The dataset is public. |
 
@@ -265,7 +265,7 @@ All architectures are compared under identical conditions. These settings live i
 | **Project metric** (used in production) | Take the absolute value of every residual, then sum. |
 | **Daily-pooled** (dataset authors) | Sum residuals within each day, take the absolute value of each daily total, then sum. Errors of opposite sign cancel within a day, which lowers WAPE. |
 
-The published targets in the initial targets table below come from the authors' daily-pooled definition. The baseline numbers in [Reproducing the baseline](#reproducing-the-baseline) were also computed with the older daily-pooled evaluation, so they are not directly comparable to results under the project metric.
+The published targets in the initial targets table below come from the authors' daily-pooled definition. The baseline numbers in [Reproducing the imputation baseline](#reproducing-the-imputation-baseline) were also computed with the older daily-pooled evaluation, so they are not directly comparable to results under the project metric.
 
 **Slice:** the low-sales slice is store-product pairs with mean scaled demand below 1, defined as in the dataset authors' repository.
 
@@ -289,7 +289,7 @@ The published targets in the initial targets table below come from the authors' 
 
 #### Initial targets (superseded)
 
-Kept for reference only. These were set before we found that WAPE and WPE are poor metrics for heavily censored data and that the authors' WAPE pools errors by day (see the callout under [Official baseline number](#official-baseline-number-full-freshretailnet-50k)).
+Kept for reference only. These were set before we found that WAPE and WPE are poor metrics for heavily censored data and that the authors' WAPE pools errors by day (see the callout under [Initial baseline number](#initial-baseline-number-full-freshretailnet-50k-superseded-and-partially-removed)).
 
 | Metric | Role | Target |
 |---|---|---|
@@ -363,7 +363,7 @@ Run it twice and the numbers are identical: seeds are set before every model bui
 > [!NOTE]
 > The smoke test does not use the project WAPE metric. It uses daily pooling, which deflates WAPE (see [Metrics and targets](#metrics-and-targets)).
 
-### Initial baseline number (full FreshRetailNet-50K) (superceded and partially removed)
+### Initial baseline number (full FreshRetailNet-50K) (superseded and partially removed)
 
 | Variant | WAPE, mean ± sd | WPE, mean ± sd | Runs | Commit |
 |---|---|---|---|---|
@@ -384,6 +384,8 @@ python app.py --model DLinear --missing_rate 0.3
 ```
 
 The output should be approximately what is reported for imputation in the paper for DLinear WAPE, but about one order of magnitude larger WPE than stated in the paper.
+
+---
 
 ## Reproducing the final results
 
@@ -602,7 +604,7 @@ uv run python -m uncertainty_aware_planner.pipeline.migrate_layout --imputation-
 |---|---|
 | `data load` stops with a hash mismatch | The download does not match the pinned revision recorded in `configs/data.yaml`. Delete `data/` and run `load` again. |
 | `data daily` is killed or runs out of memory | It needs about 16 GB of RAM. Use a larger machine or Explorer. |
-| Full-data numbers differ from the logged ones | Different hardware takes a different training path. Compare full-data numbers on Explorer GPUs only (see [Hardware sensitivity](#hardware-sensitivity)). |
+| Full-data numbers differ from the logged ones | Different hardware takes a different training path. Compare full-data numbers on Explorer GPUs only. |
 | Smoke test prints `MISMATCH` | Check that `uv sync --all-groups` completed and the Python version matches `.python-version`. The run checks the environment and fixture hashes first, so read the first failure it reports. |
 
 ---
